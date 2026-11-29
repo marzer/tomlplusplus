@@ -2036,6 +2036,17 @@ TEST_CASE("formatters - yaml_formatter")
 		CHECK_OUTPUT(yaml_formatter, toml::value{ "a\n\tb"s }, yaml_formatter::default_flags, "|-\n  a\n  \tb"sv);
 	}
 
+	SECTION("multi-line Unicode strings respect the Unicode flag")
+	{
+		const toml::value data{ "café\n😀"s };
+		const auto unicode	  = yaml_formatter::default_flags;
+		const auto no_unicode = unicode & ~format_flags::allow_unicode_strings;
+
+		CHECK_OUTPUT(yaml_formatter, data, unicode, "|-\n  café\n  😀"sv);
+		CHECK_OUTPUT(yaml_formatter, data, no_unicode, R"("caf\u00E9\n\U0001F600")"sv);
+		CHECK_OUTPUT(yaml_formatter, toml::value{ "a\nb"s }, no_unicode, "|-\n  a\n  b"sv);
+	}
+
 	SECTION("multi-line strings that block scalars can't hold are quoted")
 	{
 		const auto data = toml::table{

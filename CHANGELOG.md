@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+**Fixes**
+
+- Fixed the `unicode_allowed` flag being ignored in multi-line YAML strings (#333) (@wissaaamm)
+
 **Changes**
 
 - Improvements to parsing speed of deeply nested values (#336) (@BraindeadDogge)
