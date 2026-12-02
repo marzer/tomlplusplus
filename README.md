@@ -139,18 +139,20 @@ vcpkg install tomlplusplus
 
 ### Xmake
 
-Declare dependency at global scope
+Declare dependency at global scope:
+
 ```lua
 add_requires("toml++")
 ```
-Add to specific target
+
+Add to a specific target:
+
 ```lua
 target("app")
     set_languages("c++17")
     add_files("src/*.cpp")
-    add_packages()
+    add_packages("toml++")
 ```
-
 
 ### Meson
 
