@@ -138,10 +138,19 @@ vcpkg install tomlplusplus
 
 ### Xmake
 
-You can install the wrap with:
+Declare dependency at global scope:
 
-```plaintext
-xrepo install toml++
+```lua
+add_requires("toml++")
+```
+
+Add to a specific target:
+
+```lua
+target("app")
+    set_languages("c++17")
+    add_files("src/*.cpp")
+    add_packages("toml++")
 ```
 
 ### Meson
