@@ -122,7 +122,6 @@ Add `tomlplusplus/3.5.1` to your conanfile.
 
 
 ### Tipi.build
-
 `tomlplusplus` can be easily used in [tipi.build](https://tipi.build) projects by adding the following entry to your `.tipi/deps`:
 
 ```json
