@@ -136,6 +136,14 @@ Add `tomlplusplus/3.5.1` to your conanfile.
 vcpkg install tomlplusplus
 ```
 
+### Xmake
+
+You can install the wrap with:
+
+```plaintext
+xrepo install toml++
+```
+
 ### Meson
 
 You can install the wrap with:
