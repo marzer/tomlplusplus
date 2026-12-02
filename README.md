@@ -120,19 +120,6 @@ You'll find some more code examples in the `examples` directory, and plenty more
 
 Add `tomlplusplus/3.5.1` to your conanfile.
 
-### Xmake
-
-Declare dependency at global scope
-```lua
-add_requires("toml++")
-```
-Add to specific target
-```lua
-target("app")
-    set_languages("c++17")
-    add_files("src/*.cpp")
-    add_packages()
-```
 
 ### Tipi.build
 
@@ -148,6 +135,20 @@ target("app")
 
 ```plaintext
 vcpkg install tomlplusplus
+```
+
+### Xmake
+
+Declare dependency at global scope
+```lua
+add_requires("toml++")
+```
+Add to specific target
+```lua
+target("app")
+    set_languages("c++17")
+    add_files("src/*.cpp")
+    add_packages()
 ```
 
 
