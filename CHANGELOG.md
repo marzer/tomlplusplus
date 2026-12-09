@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+**Changes**
+
+- Improvements to parsing speed of deeply nested values (@BraindeadDogge)
+
 ## v3.5.1
 
 No code changes. Patch bump only to address a git tag snafu.

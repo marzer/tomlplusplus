@@ -3022,13 +3022,17 @@ TOML_IMPL_NAMESPACE_START
 			return { date_part, time_part, offset };
 		}
 
+		// inlined to keep the call depth per level of nesting low; deep call chains defeat return prediction
 		TOML_NODISCARD
+		TOML_ALWAYS_INLINE
 		node_ptr parse_array();
 
 		TOML_NODISCARD
+		TOML_ALWAYS_INLINE
 		node_ptr parse_inline_table();
 
 		TOML_NODISCARD
+		TOML_ALWAYS_INLINE
 		node_ptr parse_value_known_prefixes()
 		{
 			return_if_error({});
@@ -3582,6 +3586,17 @@ TOML_IMPL_NAMESPACE_START
 			return val;
 		}
 
+		// keeps the scan buffer out of the frame that recursion repeats
+		TOML_NODISCARD
+		TOML_NEVER_INLINE
+		node_ptr parse_value_by_scanning()
+		{
+			scanned_value scanned;
+			if (!scan_value(scanned))
+				return {};
+			return parse_scanned_value(scanned);
+		}
+
 		TOML_NODISCARD
 		node_ptr parse_value()
 		{
@@ -3619,12 +3634,8 @@ TOML_IMPL_NAMESPACE_START
 			// so scan ahead and collect a set of value 'traits'.
 			if (!val)
 			{
-				scanned_value scanned;
-				if (scan_value(scanned))
-				{
-					val = parse_scanned_value(scanned);
-					return_if_error({});
-				}
+				val = parse_value_by_scanning();
+				return_if_error({});
 			}
 
 			if (!val)
