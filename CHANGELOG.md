@@ -4,7 +4,7 @@
 
 **Changes**
 
-- Improvements to parsing speed of deeply nested values (@BraindeadDogge)
+- Improvements to parsing speed of deeply nested values (#336) (@BraindeadDogge)
 
 ## v3.5.1
 
