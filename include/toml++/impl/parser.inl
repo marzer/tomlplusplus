@@ -3913,8 +3913,8 @@ TOML_IMPL_NAMESPACE_START
 				node& matching_node = it->second;
 				if (auto arr = matching_node.as_array(); header.is_table_array && arr && table_arrays.contains(arr))
 				{
-					table& tbl	= arr->emplace_back<table>();
-					tbl.source_ = header.region;
+					table& tbl		 = arr->emplace_back<table>();
+					tbl.source_		 = header.region;
 					arr->source_.end = header.region.end; // headers come in document order
 					return &tbl;
 				}
