@@ -3151,9 +3151,38 @@ TOML_IMPL_NAMESPACE_START
 			else
 				return false;
 
+			// what an ASCII character means to the scan: traits it always adds, whether it ends the value, and whether
+			// it needs the positional checks below; one load instead of a compare chain per character
+			static constexpr unsigned ends_value_bit = 1u << 16, positional_bit = 1u << 17;
+			struct ascii_classes
+			{
+				unsigned of[128] = {};
+
+				constexpr ascii_classes() noexcept
+				{
+					for (unsigned c = U'0'; c <= U'9'; c++)
+						of[c] = has_digits;
+					for (char32_t c : { U'b', U'e', U'o', U'p', U'x' })
+						of[c] = of[c - 32u] = positional_bit;
+					of[U't'] = of[U'T'] = has_t;
+					of[U'z'] = of[U'Z'] = has_z;
+					of[U'+']			= has_plus;
+					of[U'-']			= has_minus;
+					of[U'.']			= has_dot;
+					of[U':']			= has_colon;
+					for (char32_t c : { U'\t', U' ', U'\n', U'\v', U'\f', U'\r', U']', U'}', U',', U'#' })
+						of[c] = ends_value_bit;
+				}
+			};
+			static constexpr ascii_classes classes{};
+
 			// scan the rest of the value to determine the remaining traits
 			auto la				  = reader.lookahead();
-			const auto ends_value = [&]() noexcept { return la.value >= eof_mark || is_value_terminator(la.value); };
+			const auto ends_value = [&]() noexcept
+			{
+				return la.value < 128u ? (classes.of[la.value] & ends_value_bit) != 0u
+									   : la.value >= eof_mark || is_value_terminator(la.value);
+			};
 			const auto scan		  = [&]() noexcept(!TOML_COMPILER_HAS_EXCEPTIONS)
 			{
 				if (ends_value())
@@ -3161,62 +3190,46 @@ TOML_IMPL_NAMESPACE_START
 
 				do
 				{
-					if (const auto c = la.value; c != U'_')
+					const auto c						= la.value;
+					scanned.chars[scanned.char_count] = c;
+					scanned.char_count += c != U'_'; // digit separators are not kept
+
+					const auto cls = c < 128u ? classes.of[c] : 0u;
+					scanned.add_trait(static_cast<int>(cls & 0xFFFFu));
+					if (cls & positional_bit)
 					{
-						scanned.chars[scanned.char_count++] = c;
-
-						if (is_decimal_digit(c))
-							scanned.add_trait(has_digits);
-						else if (is_ascii_letter(c))
+						switch (static_cast<char32_t>(c | 32u))
 						{
-							TOML_ASSERT_ASSUME((c >= U'a' && c <= U'z') || (c >= U'A' && c <= U'Z'));
-							switch (static_cast<char32_t>(c | 32u))
-							{
-								case U'b':
-									if (scanned.char_count == 2u && scanned.has_any(begins_zero))
-										scanned.add_trait(has_b);
-									break;
+							case U'b':
+								if (scanned.char_count == 2u && scanned.has_any(begins_zero))
+									scanned.add_trait(has_b);
+								break;
 
-								case U'e':
-									if (scanned.char_count > 1u
-										&& scanned.has_none(has_b | has_o | has_p | has_t | has_x | has_z | has_colon)
-										&& (scanned.has_none(has_plus | has_minus) || scanned.has_any(begins_sign)))
-										scanned.add_trait(has_e);
-									break;
+							case U'e':
+								if (scanned.char_count > 1u
+									&& scanned.has_none(has_b | has_o | has_p | has_t | has_x | has_z | has_colon)
+									&& (scanned.has_none(has_plus | has_minus) || scanned.has_any(begins_sign)))
+									scanned.add_trait(has_e);
+								break;
 
-								case U'o':
-									if (scanned.char_count == 2u && scanned.has_any(begins_zero))
-										scanned.add_trait(has_o);
-									break;
+							case U'o':
+								if (scanned.char_count == 2u && scanned.has_any(begins_zero))
+									scanned.add_trait(has_o);
+								break;
 
-								case U'p':
-									if (scanned.has_any(has_x))
-										scanned.add_trait(has_p);
-									break;
+							case U'p':
+								if (scanned.has_any(has_x))
+									scanned.add_trait(has_p);
+								break;
 
-								case U'x':
-									if ((scanned.char_count == 2u && scanned.has_any(begins_zero))
-										|| (scanned.char_count == 3u && scanned.has_any(begins_sign)
-											&& scanned.chars[1] == U'0'))
-										scanned.add_trait(has_x);
-									break;
+							case U'x':
+								if ((scanned.char_count == 2u && scanned.has_any(begins_zero))
+									|| (scanned.char_count == 3u && scanned.has_any(begins_sign)
+										&& scanned.chars[1] == U'0'))
+									scanned.add_trait(has_x);
+								break;
 
-								case U't': scanned.add_trait(has_t); break;
-								case U'z': scanned.add_trait(has_z); break;
-								default: break;
-							}
-						}
-						else if (c <= U':')
-						{
-							TOML_ASSERT_ASSUME(c < U'0' || c > U'9');
-							switch (c)
-							{
-								case U'+': scanned.add_trait(has_plus); break;
-								case U'-': scanned.add_trait(has_minus); break;
-								case U'.': scanned.add_trait(has_dot); break;
-								case U':': scanned.add_trait(has_colon); break;
-								default: break;
-							}
+							default: TOML_UNREACHABLE;
 						}
 					}
 
