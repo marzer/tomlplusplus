@@ -3915,6 +3915,7 @@ TOML_IMPL_NAMESPACE_START
 				{
 					table& tbl	= arr->emplace_back<table>();
 					tbl.source_ = header.region;
+					arr->source_.end = header.region.end; // headers come in document order
 					return &tbl;
 				}
 
@@ -4122,43 +4123,6 @@ TOML_IMPL_NAMESPACE_START
 			root.source_.end = current_position(1);
 		}
 
-		// with the parse functions above force-inlined, GCC -O2 spends the freed inlining budget unrolling this
-		// recursion into the constructor (176 -> 1812 bytes); it runs once per parse, so keep it out of line
-		TOML_NEVER_INLINE
-		static void update_region_ends(node& nde) noexcept
-		{
-			const auto type = nde.type();
-			if (type > node_type::array)
-				return;
-
-			if (type == node_type::table)
-			{
-				auto& tbl = node::ref_cast<table>(nde);
-				if (tbl.is_inline()) // inline tables (and all their inline descendants) are already correctly
-									 // terminated
-					return;
-
-				// a table's region stays as its header
-				for (auto&& [k, v] : tbl)
-				{
-					TOML_UNUSED(k);
-					update_region_ends(v);
-				}
-			}
-			else // arrays
-			{
-				auto& arr = node::ref_cast<array>(nde);
-				auto end  = nde.source_.end;
-				for (auto&& v : arr)
-				{
-					update_region_ends(v);
-					if (end < v.source_.end)
-						end = v.source_.end;
-				}
-				nde.source_.end = end;
-			}
-		}
-
 	  public:
 		explicit parser(source_reader&& input) //
 			: reader{ std::move(input) }
@@ -4168,8 +4132,6 @@ TOML_IMPL_NAMESPACE_START
 			land(reader.first());
 			if (cp)
 				parse_document();
-
-			update_region_ends(root);
 		}
 
 		TOML_NODISCARD

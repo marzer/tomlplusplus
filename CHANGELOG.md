@@ -5,6 +5,7 @@
 **Changes**
 
 - Improvements to parsing speed of deeply nested values (#336) (@BraindeadDogge)
+- Improvements to parsing speed: no second pass over the parsed document (@BraindeadDogge)
 
 ## v3.5.1
 
