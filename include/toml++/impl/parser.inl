@@ -3183,14 +3183,14 @@ TOML_IMPL_NAMESPACE_START
 				return la.value < 128u ? (classes.of[la.value] & ends_value_bit) != 0u
 									   : la.value >= eof_mark || is_value_terminator(la.value);
 			};
-			const auto scan		  = [&]() noexcept(!TOML_COMPILER_HAS_EXCEPTIONS)
+			const auto scan = [&]() noexcept(!TOML_COMPILER_HAS_EXCEPTIONS)
 			{
 				if (ends_value())
 					return;
 
 				do
 				{
-					const auto c						= la.value;
+					const auto c					  = la.value;
 					scanned.chars[scanned.char_count] = c;
 					scanned.char_count += c != U'_'; // digit separators are not kept
 
