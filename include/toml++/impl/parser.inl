@@ -3022,15 +3022,21 @@ TOML_IMPL_NAMESPACE_START
 			return { date_part, time_part, offset };
 		}
 
-		// inlined to keep the call depth per level of nesting low; deep call chains defeat return prediction
+		// The three functions below are force-inlined to keep the call depth per level of nesting low; deep call
+		// chains defeat return prediction. Each has exactly one call site, so nothing is duplicated. If one gains
+		// another call site, its whole body is copied there: drop TOML_ALWAYS_INLINE or re-measure size first.
+
+		// one call site: parse_value_known_prefixes()
 		TOML_NODISCARD
 		TOML_ALWAYS_INLINE
 		node_ptr parse_array();
 
+		// one call site: parse_value_known_prefixes()
 		TOML_NODISCARD
 		TOML_ALWAYS_INLINE
 		node_ptr parse_inline_table();
 
+		// one call site: parse_value()
 		TOML_NODISCARD
 		TOML_ALWAYS_INLINE
 		node_ptr parse_value_known_prefixes()
@@ -4116,6 +4122,9 @@ TOML_IMPL_NAMESPACE_START
 			root.source_.end = current_position(1);
 		}
 
+		// with the parse functions above force-inlined, GCC -O2 spends the freed inlining budget unrolling this
+		// recursion into the constructor (176 -> 1812 bytes); it runs once per parse, so keep it out of line
+		TOML_NEVER_INLINE
 		static void update_region_ends(node& nde) noexcept
 		{
 			const auto type = nde.type();
