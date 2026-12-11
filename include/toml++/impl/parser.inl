@@ -3022,13 +3022,23 @@ TOML_IMPL_NAMESPACE_START
 			return { date_part, time_part, offset };
 		}
 
+		// The three functions below are force-inlined to keep the call depth per level of nesting low; deep call
+		// chains defeat return prediction. Each has exactly one call site, so nothing is duplicated. If one gains
+		// another call site, its whole body is copied there: drop TOML_ALWAYS_INLINE or re-measure size first.
+
+		// one call site: parse_value_known_prefixes()
 		TOML_NODISCARD
+		TOML_ALWAYS_INLINE
 		node_ptr parse_array();
 
+		// one call site: parse_value_known_prefixes()
 		TOML_NODISCARD
+		TOML_ALWAYS_INLINE
 		node_ptr parse_inline_table();
 
+		// one call site: parse_value()
 		TOML_NODISCARD
+		TOML_ALWAYS_INLINE
 		node_ptr parse_value_known_prefixes()
 		{
 			return_if_error({});
@@ -3582,6 +3592,17 @@ TOML_IMPL_NAMESPACE_START
 			return val;
 		}
 
+		// keeps the scan buffer out of the frame that recursion repeats
+		TOML_NODISCARD
+		TOML_NEVER_INLINE
+		node_ptr parse_value_by_scanning()
+		{
+			scanned_value scanned;
+			if (!scan_value(scanned))
+				return {};
+			return parse_scanned_value(scanned);
+		}
+
 		TOML_NODISCARD
 		node_ptr parse_value()
 		{
@@ -3619,12 +3640,8 @@ TOML_IMPL_NAMESPACE_START
 			// so scan ahead and collect a set of value 'traits'.
 			if (!val)
 			{
-				scanned_value scanned;
-				if (scan_value(scanned))
-				{
-					val = parse_scanned_value(scanned);
-					return_if_error({});
-				}
+				val = parse_value_by_scanning();
+				return_if_error({});
 			}
 
 			if (!val)
@@ -4105,6 +4122,9 @@ TOML_IMPL_NAMESPACE_START
 			root.source_.end = current_position(1);
 		}
 
+		// with the parse functions above force-inlined, GCC -O2 spends the freed inlining budget unrolling this
+		// recursion into the constructor (176 -> 1812 bytes); it runs once per parse, so keep it out of line
+		TOML_NEVER_INLINE
 		static void update_region_ends(node& nde) noexcept
 		{
 			const auto type = nde.type();

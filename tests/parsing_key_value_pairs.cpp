@@ -664,6 +664,35 @@ TEST_CASE("parsing - nesting depth limit")
 			"1:261: Error while parsing key: exceeded maximum nested value depth of 128 (TOML_MAX_NESTED_VALUES)"sv);
 	}
 
+	const auto nested = [](std::string_view open, std::string_view close, size_t levels)
+	{
+		std::string doc = "x = ";
+		for (size_t i = 0; i < levels; i++)
+			doc += open;
+		doc += "1";
+		for (size_t i = 0; i < levels; i++)
+			doc += close;
+		return doc;
+	};
+
+	SECTION("nested arrays")
+	{
+		parses_and_round_trips(nested("["sv, "]"sv, 127), 128);
+		parsing_should_fail(
+			FILE_LINE_ARGS,
+			nested("["sv, "]"sv, 128),
+			"1:133: Error while parsing value: exceeded maximum nested value depth of 128 (TOML_MAX_NESTED_VALUES)"sv);
+	}
+
+	SECTION("nested inline tables")
+	{
+		parses_and_round_trips(nested("{ a = "sv, " }"sv, 127), 128);
+		parsing_should_fail(
+			FILE_LINE_ARGS,
+			nested("{ a = "sv, " }"sv, 128),
+			"1:769: Error while parsing key: exceeded maximum nested value depth of 128 (TOML_MAX_NESTED_VALUES)"sv);
+	}
+
 	SECTION("an array of tables is two levels")
 	{
 		std::string doc;
