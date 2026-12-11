@@ -3153,7 +3153,8 @@ TOML_IMPL_NAMESPACE_START
 
 			// what an ASCII character means to the scan: traits it always adds, whether it ends the value, and whether
 			// it needs the positional checks below; one load instead of a compare chain per character
-			static constexpr unsigned ends_value_bit = 1u << 16, positional_bit = 1u << 17;
+			static constexpr unsigned ends_value_bit = 1u << 16;
+			static constexpr unsigned positional_bit = 1u << 17;
 			struct ascii_classes
 			{
 				unsigned of[128] = {};
@@ -3162,7 +3163,7 @@ TOML_IMPL_NAMESPACE_START
 				{
 					for (unsigned c = U'0'; c <= U'9'; c++)
 						of[c] = has_digits;
-					for (char32_t c : { U'b', U'e', U'o', U'p', U'x' })
+					for (const char32_t c : { U'b', U'e', U'o', U'p', U'x' })
 						of[c] = of[c - 32u] = positional_bit;
 					of[U't'] = of[U'T'] = has_t;
 					of[U'z'] = of[U'Z'] = has_z;
@@ -3170,7 +3171,7 @@ TOML_IMPL_NAMESPACE_START
 					of[U'-']			= has_minus;
 					of[U'.']			= has_dot;
 					of[U':']			= has_colon;
-					for (char32_t c : { U'\t', U' ', U'\n', U'\v', U'\f', U'\r', U']', U'}', U',', U'#' })
+					for (const char32_t c : { U'\t', U' ', U'\n', U'\v', U'\f', U'\r', U']', U'}', U',', U'#' })
 						of[c] = ends_value_bit;
 				}
 			};
