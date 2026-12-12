@@ -337,6 +337,7 @@ UTF-8 decoding is performed using a state machine based on Bjoern Hoehrmann's '[
 - **[@ShereeMorphett](https://github.com/ShereeMorphett)** - Fixed `reinterpret_cast` usage
 - **[@SAY-5](https://github.com/SAY-5)** - Fixed a parser bug
 - **[Grigory Gulyuk](https://github.com/BraindeadDogge)** - Sped up parsing of deeply nested values
+- **[@g4lb](https://github.com/g4lb)** - Sped up parsing of decimal numbers
 
 <br>
 
