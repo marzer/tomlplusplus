@@ -14001,6 +14001,21 @@ TOML_ANON_NAMESPACE_START
 			return { data_ + pos_, end - pos_, continuation };
 		}
 
+		// the bytes from the current one on that are read and known to be valid utf-8
+		TOML_PURE_INLINE_GETTER
+		std::string_view buffered() const noexcept
+		{
+			return { data_ + pos_, valid_ - pos_ };
+		}
+
+		// the next length bytes, which must be ascii and buffered
+		TOML_NODISCARD
+		run_span ascii_run(size_t length) const noexcept
+		{
+			TOML_ASSERT(length <= valid_ - pos_);
+			return { data_ + pos_, length, 0u };
+		}
+
 		TOML_NODISCARD
 		const utf8_codepoint* skip(const run_span& span) noexcept(!TOML_COMPILER_HAS_EXCEPTIONS)
 		{
@@ -14615,6 +14630,18 @@ TOML_ANON_NAMESPACE_START
 		char* end = {};
 		result	  = std::strtod(text, &end);
 		return end == text + text_length && impl::fpclassify(result) != impl::fp_class::pos_inf;
+	}
+
+	template <size_t N>
+	TOML_NODISCARD
+	TOML_INTERNAL_LINKAGE
+	bool chars_to_double(const char (&chars)[N], size_t length, double& result) noexcept
+	{
+#if TOML_FLOAT_CHARCONV
+		if TOML_LIKELY(std::from_chars(chars, chars + length, result).ec == std::errc{})
+			return true;
+#endif
+		return decimal_to_double(chars, length, result);
 	}
 
 #if TOML_LANG_UNRELEASED // toml/issues/562 (hexfloats)
@@ -15726,11 +15753,7 @@ TOML_IMPL_NAMESPACE_START
 
 			// convert to double
 			double result = {};
-#if TOML_FLOAT_CHARCONV
-			if TOML_LIKELY(std::from_chars(chars, chars + length, result).ec == std::errc{})
-				return result * sign;
-#endif
-			if (decimal_to_double(chars, length, result))
+			if TOML_LIKELY(chars_to_double(chars, length, result))
 				return result * sign;
 
 			set_error_at_and_return_default(begin_pos,
@@ -16770,11 +16793,87 @@ TOML_IMPL_NAMESPACE_START
 			return val;
 		}
 
+		// a decimal integer or float without underscores, read straight from the buffered bytes.
+		// null for anything else, or for a value that doesn't convert, so scanning can deal with it
+		TOML_NODISCARD
+		node_ptr parse_plain_decimal()
+		{
+			const auto text = reader.buffered();
+			if (text.empty())
+				return {};
+			const auto at = [&](size_t i) noexcept
+			{ return static_cast<char32_t>(static_cast<unsigned char>(text[i])); };
+
+			const bool negative	   = at(0) == U'-';
+			const size_t int_begin = is_match(at(0), U'+', U'-') ? 1u : 0u;
+			size_t i			   = int_begin;
+			const auto skip_digits = [&]() noexcept
+			{
+				const auto begin = i;
+				while (i < text.length() && is_decimal_digit(at(i)))
+					i++;
+				return i - begin;
+			};
+
+			const auto int_digits = skip_digits();
+			if (!int_digits || (int_digits > 1u && text[int_begin] == '0'))
+				return {};
+
+			bool is_float = false;
+			if (i < text.length() && text[i] == '.')
+			{
+				i++;
+				if (!skip_digits())
+					return {};
+				is_float = true;
+			}
+			if (i < text.length() && (text[i] == 'e' || text[i] == 'E'))
+			{
+				i++;
+				if (i < text.length() && (text[i] == '+' || text[i] == '-'))
+					i++;
+				if (!skip_digits())
+					return {};
+				is_float = true;
+			}
+
+			// what follows has to be known to end the value, within the length scanning allows
+			if (i >= text.length() || i >= max_value_scan_length || !is_value_terminator(at(i)))
+				return {};
+
+			char chars[max_value_length];
+			const size_t chars_length = i - int_begin;
+			std::memcpy(chars, text.data() + int_begin, chars_length);
+
+			node_ptr val;
+			if (is_float)
+			{
+				double result = {};
+				if (!chars_to_double(chars, chars_length, result))
+					return {};
+				val.reset(new value{ result * (negative ? -1 : 1) });
+			}
+			else
+			{
+				int64_t result = {};
+				if (!digits_to_int64<10>(std::string_view{ chars, chars_length }, negative, result))
+					return {};
+				val.reset(new value{ result });
+			}
+
+			advance_by<run_class::bare_key>(reader.ascii_run(i));
+			return_if_error({});
+			return val;
+		}
+
 		// keeps the scan buffer out of the frame that recursion repeats
 		TOML_NODISCARD
 		TOML_NEVER_INLINE
 		node_ptr parse_value_by_scanning()
 		{
+			if (auto val = parse_plain_decimal())
+				return val;
+
 			scanned_value scanned;
 			if (!scan_value(scanned))
 				return {};

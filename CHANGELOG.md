@@ -5,6 +5,7 @@
 **Changes**
 
 - Improvements to parsing speed of deeply nested values (#336) (@BraindeadDogge)
+- Improvements to parsing speed of decimal numbers (#338) (@g4lb)
 
 ## v3.5.1
 
