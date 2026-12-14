@@ -57,6 +57,126 @@ TOML_IMPL_NAMESPACE_START
 		return std::chrono::hours{ hour } + std::chrono::minutes{ minute } + std::chrono::seconds{ second }
 			 + std::chrono::nanoseconds{ nanosecond };
 	}
+
+	template <typename Duration>
+	TOML_CONST_GETTER
+	constexpr std::chrono::nanoseconds local_time_of_day(std::chrono::local_time<Duration> dt) noexcept
+	{
+		const auto day = std::chrono::floor<std::chrono::days>(dt);
+		if constexpr (std::is_signed_v<typename Duration::rep>)
+		{
+			// subtracting day directly overflows Duration on the lowest representable day
+			if (day.time_since_epoch().count() < 0)
+				return std::chrono::days{ 1 }
+					 + std::chrono::floor<std::chrono::nanoseconds>(dt - (day + std::chrono::days{ 1 }));
+		}
+		return std::chrono::floor<std::chrono::nanoseconds>(dt - day);
+	}
+
+	struct scaled_quotient
+	{
+		uint64_t quotient;
+		uint64_t remainder;
+	};
+
+	TOML_CONST_GETTER
+	constexpr optional<scaled_quotient> scale_checked(uint64_t value,
+													  uint64_t num,
+													  uint64_t den,
+													  uint64_t limit) noexcept
+	{
+		const uint64_t whole = value / den;
+		if (whole > limit / num)
+			return {};
+		const uint64_t scaled	= whole * num;
+		const uint64_t rem_prod = (value % den) * num;
+		const uint64_t rem_q	= rem_prod / den;
+		if (rem_q > limit - scaled)
+			return {};
+		return scaled_quotient{ scaled + rem_q, rem_prod % den };
+	}
+
+	template <typename ToDuration>
+	TOML_CONST_GETTER
+	constexpr optional<ToDuration> local_time_cast_checked(std::chrono::days days,
+														   std::chrono::nanoseconds tod) noexcept
+	{
+		using to_rep = typename ToDuration::rep;
+
+		constexpr int64_t ns_per_sec   = 1000000000;
+		constexpr int64_t secs_per_day = 86400;
+
+		const int64_t total_secs = (static_cast<int64_t>(days.count()) * secs_per_day) + (tod.count() / ns_per_sec);
+		const int64_t rem_ns	 = tod.count() % ns_per_sec;
+
+		if constexpr (!std::is_integral_v<to_rep>)
+			return std::chrono::duration_cast<ToDuration>(std::chrono::seconds{ total_secs })
+				 + std::chrono::duration_cast<ToDuration>(std::chrono::nanoseconds{ rem_ns });
+		else
+		{
+			using sec_ratio = std::ratio_divide<std::ratio<1>, typename ToDuration::period>;
+			using ns_ratio	= std::ratio_divide<std::nano, typename ToDuration::period>;
+			using to_limits = std::numeric_limits<to_rep>;
+
+			constexpr uint64_t sec_num = static_cast<uint64_t>(sec_ratio::num);
+			constexpr uint64_t sec_den = static_cast<uint64_t>(sec_ratio::den);
+			constexpr uint64_t ns_num  = static_cast<uint64_t>(ns_ratio::num);
+			constexpr uint64_t ns_den  = static_cast<uint64_t>(ns_ratio::den);
+			constexpr uint64_t scale   = ns_den / sec_den;
+			constexpr uint64_t u64_max = (std::numeric_limits<uint64_t>::max)();
+
+			static_assert(ns_den % sec_den == 0u);
+			static_assert(sec_num <= u64_max / sec_den && ns_num <= u64_max / ns_den,
+						  "the periods of the two durations are too far apart to convert between");
+
+			const bool negative = total_secs < 0;
+			if constexpr (!to_limits::is_signed)
+			{
+				if (negative)
+					return {};
+			}
+
+			// magnitude of total_secs + rem_ns / 10^9 as mag_secs + mag_ns / 10^9
+			const uint64_t mag_secs =
+				negative ? static_cast<uint64_t>(-(total_secs + 1)) + (rem_ns == 0 ? uint64_t{ 1 } : uint64_t{})
+						 : static_cast<uint64_t>(total_secs);
+			const uint64_t mag_ns =
+				negative && rem_ns != 0 ? static_cast<uint64_t>(ns_per_sec - rem_ns) : static_cast<uint64_t>(rem_ns);
+
+			constexpr uint64_t max_pos = static_cast<uint64_t>((to_limits::max)());
+			uint64_t limit			   = max_pos;
+			if constexpr (to_limits::is_signed)
+			{
+				if (negative)
+					limit = static_cast<uint64_t>(-(static_cast<int64_t>((to_limits::lowest)()) + 1)) + 1u;
+			}
+
+			const auto secs_part = scale_checked(mag_secs, sec_num, sec_den, limit);
+			if (!secs_part)
+				return {};
+			const auto ns_part = scale_checked(mag_ns, ns_num, ns_den, limit - secs_part->quotient);
+			if (!ns_part)
+				return {};
+
+			const uint64_t scaled_s_rem = secs_part->remainder * scale;
+			const bool carry			= ns_part->remainder >= ns_den - scaled_s_rem;
+			const uint64_t final_rem =
+				carry ? ns_part->remainder - (ns_den - scaled_s_rem) : scaled_s_rem + ns_part->remainder;
+			const uint64_t extra =
+				(carry ? uint64_t{ 1 } : uint64_t{}) + (negative && final_rem != 0 ? uint64_t{ 1 } : uint64_t{});
+			const uint64_t ticks = secs_part->quotient + ns_part->quotient;
+			if (extra > limit - ticks)
+				return {};
+
+			const uint64_t total = ticks + extra;
+			if constexpr (to_limits::is_signed)
+			{
+				if (negative)
+					return ToDuration{ static_cast<to_rep>(-static_cast<int64_t>(total - 1u) - 1) };
+			}
+			return ToDuration{ static_cast<to_rep>(total) };
+		}
+	}
 }
 TOML_IMPL_NAMESPACE_END;
 #endif
@@ -579,7 +699,7 @@ TOML_NAMESPACE_START
 		TOML_NODISCARD_CTOR
 		constexpr date_time(std::chrono::local_time<Duration> dt) noexcept
 			: date_time{ std::chrono::year_month_day{ std::chrono::floor<std::chrono::days>(dt) },
-						 std::chrono::hh_mm_ss<Duration>{ dt - std::chrono::floor<std::chrono::days>(dt) } }
+						 std::chrono::hh_mm_ss<std::chrono::nanoseconds>{ impl::local_time_of_day(dt) } }
 		{}
 
 		/// \brief Constructs a date_time from a local_time value and a timezone offset.
@@ -590,7 +710,7 @@ TOML_NAMESPACE_START
 		TOML_NODISCARD_CTOR
 		constexpr date_time(std::chrono::local_time<Duration> dt, std::chrono::minutes off) noexcept
 			: date_time{ std::chrono::year_month_day{ std::chrono::floor<std::chrono::days>(dt) },
-						 std::chrono::hh_mm_ss<Duration>{ dt - std::chrono::floor<std::chrono::days>(dt) },
+						 std::chrono::hh_mm_ss<std::chrono::nanoseconds>{ impl::local_time_of_day(dt) },
 						 off }
 		{}
 #endif
@@ -664,15 +784,11 @@ TOML_NAMESPACE_START
 		TOML_PURE_GETTER
 		constexpr optional<std::chrono::local_time<Duration>> to_chrono() const noexcept
 		{
-			const auto days			 = std::chrono::local_days{ date.to_chrono() }.time_since_epoch();
-			const auto time_value	 = impl::time_of_day(time.hour, time.minute, time.second, time.nanosecond);
-			const auto day_duration	 = impl::duration_cast_checked<Duration>(days);
-			const auto time_duration = impl::duration_cast_checked<Duration>(time_value);
-			if (!day_duration || !time_duration
-				|| day_duration->count()
-					   > (std::numeric_limits<typename Duration::rep>::max)() - time_duration->count())
-				return {};
-			return std::chrono::local_time<Duration>{ *day_duration + *time_duration };
+			const auto days		  = std::chrono::local_days{ date.to_chrono() }.time_since_epoch();
+			const auto time_value = impl::time_of_day(time.hour, time.minute, time.second, time.nanosecond);
+			if (const auto result = impl::local_time_cast_checked<Duration>(days, time_value))
+				return std::chrono::local_time<Duration>{ *result };
+			return {};
 		}
 #endif
 
