@@ -6,7 +6,7 @@
 
 - Improvements to parsing speed of deeply nested values (#336) (@BraindeadDogge)
 - Improvements to parsing speed: no second pass over the parsed document (#340) (@BraindeadDogge)
-- Improvements to parsing speed: value scanning classifies characters with a lookup table (@BraindeadDogge)
+- Improvements to parsing speed of numbers, dates and times (@BraindeadDogge)
 
 ## v3.5.1
 
