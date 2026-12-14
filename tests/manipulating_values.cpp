@@ -1059,10 +1059,19 @@ TEST_CASE("chrono types - retrieval")
 
 	SECTION("out of range for the duration")
 	{
+		const auto ns_min  = local_time<nanoseconds>{ (nanoseconds::min)() };
+		const auto s32_min = local_time<duration<int32_t>>{ (duration<int32_t>::min)() };
 		const table limits{ { "dt", date_time{ date{ 2038, 1, 19 }, toml::time{ 3, 14, 8 } } },
+							{ "dt_ns_min", date_time{ date{ 1677, 9, 21 }, toml::time{ 0, 12, 43, 145224192 } } },
+							{ "dt_ns_below", date_time{ date{ 1677, 9, 21 }, toml::time{ 0, 12, 43, 145224191 } } },
+							{ "dt_s32_min", date_time{ date{ 1901, 12, 13 }, toml::time{ 20, 45, 52 } } },
 							{ "t", toml::time{ 0, 2, 8 } } };
 		CHECK(!limits["dt"].value<local_time<duration<int32_t>>>());
 		CHECK(limits["dt"].value_or(local_time<duration<int32_t>>{}) == local_time<duration<int32_t>>{});
+		CHECK(limits["dt_ns_min"].value<local_time<nanoseconds>>() == ns_min);
+		CHECK(limits["dt_ns_min"].value_exact<local_time<nanoseconds>>() == ns_min);
+		CHECK(!limits["dt_ns_below"].value<local_time<nanoseconds>>());
+		CHECK(limits["dt_s32_min"].value<local_time<duration<int32_t>>>() == s32_min);
 		CHECK(!limits["t"].value<hh_mm_ss<duration<int8_t>>>());
 		CHECK(limits["t"].value_or(hh_mm_ss<duration<int8_t>>{}).to_duration() == seconds{});
 	}
