@@ -442,7 +442,15 @@ TOML_IMPL_NAMESPACE_START
 			return;
 
 		char buf[128];
-		TOML_ASSERT(config_.indent.length() <= sizeof(buf));
+		if TOML_UNLIKELY(config_.indent.length() > sizeof(buf))
+		{
+			// too long to batch
+			for (int i = 0; i < indent_; i++)
+				print_to_stream(*stream_, config_.indent);
+			naked_newline_ = false;
+			return;
+		}
+
 		size_t len = {};
 		for (int i = 0; i < indent_; i++)
 		{
