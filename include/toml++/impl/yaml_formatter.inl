@@ -23,7 +23,7 @@
 TOML_ANON_NAMESPACE_START
 {
 	TOML_INTERNAL_LINKAGE
-	bool yaml_block_scalar_preserves(std::string_view str) noexcept
+	bool yaml_block_scalar_preserves(std::string_view str, bool unicode_allowed) noexcept
 	{
 		if (str.empty() || str.back() == '\n')
 			return false;
@@ -46,7 +46,8 @@ TOML_ANON_NAMESPACE_START
 				continue;
 			}
 			// libyaml rejects a block scalar whose content starts with a tab
-			if (((cp == U' ' || cp == U'\t') && !seen_content) || impl::is_nontab_control_character(cp)
+			if (((cp == U' ' || cp == U'\t') && !seen_content) || (!unicode_allowed && cp > U'\x7F')
+				|| impl::is_nontab_control_character(cp)
 				|| impl::is_non_ascii_unprintable(cp, impl::string_dialect::yaml))
 				return false;
 			seen_content = true;
@@ -138,7 +139,7 @@ TOML_NAMESPACE_START
 	TOML_EXTERNAL_LINKAGE
 	void yaml_formatter::print_yaml_string(const value<std::string>& str)
 	{
-		if (!TOML_ANON_NAMESPACE::yaml_block_scalar_preserves(*str))
+		if (!TOML_ANON_NAMESPACE::yaml_block_scalar_preserves(*str, unicode_strings_allowed()))
 		{
 			print_yaml_scalar(*str);
 			return;
