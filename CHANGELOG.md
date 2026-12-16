@@ -11,6 +11,7 @@
 - Improvements to parsing speed of deeply nested values (#336) (@BraindeadDogge)
 - Improvements to parsing speed: no second pass over the parsed document (#340) (@BraindeadDogge)
 - Improvements to parsing speed of numbers, dates and times (#341) (@BraindeadDogge)
+- Improvements to parsing speed of decimal numbers (#338) (@g4lb)
 
 ## v3.5.1
 

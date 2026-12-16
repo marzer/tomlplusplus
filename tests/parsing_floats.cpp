@@ -767,3 +767,98 @@ TEST_CASE("parsing - floats (implementation limits)")
 						"1:35: Error while parsing hexadecimal floating-point: exceeds length limit of 24 digits"sv);
 #endif
 }
+
+TEST_CASE("parsing - floats and integers (value terminators)")
+{
+	parsing_should_succeed(FILE_LINE_ARGS,
+						   "a = 1\nb = -2\t# c\nc = [3,4.5,-6e2]\nd = { e = 7, f = 8.25}\ng = 9#x\nh = 10\r\ni = 11"sv,
+						   [](table&& tbl)
+						   {
+							   const auto check = [&](node_view<node> val, source_position begin, source_position end)
+							   {
+								   REQUIRE(val.node());
+								   CHECK(val.node()->source().begin == begin);
+								   CHECK(val.node()->source().end == end);
+							   };
+
+							   CHECK(tbl["a"] == 1);
+							   CHECK(tbl["b"] == -2);
+							   CHECK(tbl["c"][0] == 3);
+							   CHECK(tbl["c"][1] == 4.5);
+							   CHECK(tbl["c"][2] == -600.0);
+							   CHECK(tbl["d"]["e"] == 7);
+							   CHECK(tbl["d"]["f"] == 8.25);
+							   CHECK(tbl["g"] == 9);
+							   CHECK(tbl["h"] == 10);
+							   CHECK(tbl["i"] == 11);
+
+							   check(tbl["a"], { 1, 5 }, { 1, 6 });
+							   check(tbl["b"], { 2, 5 }, { 2, 7 });
+							   check(tbl["c"][0], { 3, 6 }, { 3, 7 });
+							   check(tbl["c"][1], { 3, 8 }, { 3, 11 });
+							   check(tbl["c"][2], { 3, 12 }, { 3, 16 });
+							   check(tbl["d"]["e"], { 4, 11 }, { 4, 12 });
+							   check(tbl["d"]["f"], { 4, 18 }, { 4, 22 });
+							   check(tbl["g"], { 5, 5 }, { 5, 6 });
+							   check(tbl["h"], { 6, 5 }, { 6, 7 });
+							   check(tbl["i"], { 7, 5 }, { 7, 7 });
+						   });
+}
+
+TEST_CASE("parsing - floats and integers (many values)")
+{
+	// long enough that values straddle the edges of the window a stream is read through
+	std::string doc;
+	for (int i = 0; i < 400; i++)
+	{
+		doc += "k" + std::to_string(i) + " = ";
+		doc += (i % 2) ? std::to_string(i * 7919) : std::to_string(i) + ".25";
+		doc += '\n';
+	}
+
+	parsing_should_succeed(FILE_LINE_ARGS,
+						   doc,
+						   [](table&& tbl)
+						   {
+							   for (int i = 0; i < 400; i++)
+							   {
+								   const auto key  = "k" + std::to_string(i);
+								   const auto text = (i % 2) ? std::to_string(i * 7919) : std::to_string(i) + ".25";
+								   INFO(key);
+								   if (i % 2)
+									   CHECK(tbl[key] == static_cast<int64_t>(i) * 7919);
+								   else
+									   CHECK(tbl[key] == i + 0.25);
+
+								   REQUIRE(tbl[key].node());
+								   const auto& region = tbl[key].node()->source();
+								   const auto line	  = static_cast<source_index>(i + 1);
+								   const auto column  = static_cast<source_index>(key.length() + 4u);
+								   CHECK(region.begin == source_position{ line, column });
+								   CHECK(region.end
+										 == source_position{ line, static_cast<source_index>(column + text.length()) });
+							   }
+						   });
+}
+
+TEST_CASE("parsing - floats (length near the scan limit)")
+{
+	for (const size_t ones : { 124u, 125u })
+	{
+		parsing_should_succeed(FILE_LINE_ARGS,
+							   "flt = 0." + std::string(ones, '1') + "\n",
+							   [&](table&& tbl)
+							   {
+								   CHECK(tbl["flt"] == 1.0 / 9.0);
+								   REQUIRE(tbl["flt"].node());
+								   const auto& region = tbl["flt"].node()->source();
+								   CHECK(region.begin == source_position{ 1, 7 });
+								   CHECK(region.end == source_position{ 1, static_cast<source_index>(9u + ones) });
+							   });
+	}
+
+	parsing_should_fail(
+		FILE_LINE_ARGS,
+		"flt = 0." + std::string(130u, '1'),
+		"1:135: Error while parsing floating-point: exceeds length limit of 128 digits (consider using exponent notation)"sv);
+}
