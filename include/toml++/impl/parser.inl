@@ -818,6 +818,13 @@ TOML_ANON_NAMESPACE_START
 			return { data_ + pos_, end - pos_, continuation };
 		}
 
+		// the bytes from the current one on that are read and known to be valid utf-8
+		TOML_PURE_INLINE_GETTER
+		std::string_view buffered() const noexcept
+		{
+			return { data_ + pos_, valid_ - pos_ };
+		}
+
 		TOML_NODISCARD
 		const utf8_codepoint* skip(const run_span& span) noexcept(!TOML_COMPILER_HAS_EXCEPTIONS)
 		{
@@ -3151,80 +3158,131 @@ TOML_IMPL_NAMESPACE_START
 			else
 				return false;
 
+			// what an ASCII character means to the scan: traits it always adds, whether it ends the value, and whether
+			// it needs the positional checks below; one load instead of a compare chain per character
+			static constexpr unsigned ends_value_bit = 1u << 16;
+			static constexpr unsigned positional_bit = 1u << 17;
+			struct ascii_classes
+			{
+				unsigned of[128] = {};
+
+				constexpr ascii_classes() noexcept
+				{
+					for (unsigned c = U'0'; c <= U'9'; c++)
+						of[c] = has_digits;
+					for (const char32_t c : { U'b', U'e', U'o', U'p', U'x' })
+						of[c] = of[c - 32u] = positional_bit;
+					of[U't'] = of[U'T'] = has_t;
+					of[U'z'] = of[U'Z'] = has_z;
+					of[U'+']			= has_plus;
+					of[U'-']			= has_minus;
+					of[U'.']			= has_dot;
+					of[U':']			= has_colon;
+					for (const char32_t c : { U'\t', U' ', U'\n', U'\v', U'\f', U'\r', U']', U'}', U',', U'#' })
+						of[c] = ends_value_bit;
+				}
+			};
+			static constexpr ascii_classes classes{};
+
 			// scan the rest of the value to determine the remaining traits
 			auto la				  = reader.lookahead();
-			const auto ends_value = [&]() noexcept { return la.value >= eof_mark || is_value_terminator(la.value); };
-			const auto scan		  = [&]() noexcept(!TOML_COMPILER_HAS_EXCEPTIONS)
+			const auto ends_value = [&]() noexcept
+			{
+				return la.value < 128u ? (classes.of[la.value] & ends_value_bit) != 0u
+									   : la.value >= eof_mark || is_value_terminator(la.value);
+			};
+			const auto scan = [&]() noexcept(!TOML_COMPILER_HAS_EXCEPTIONS)
 			{
 				if (ends_value())
 					return;
 
+				// kept in registers: the scan writes through scanned only once, at the end
+				auto traits		   = static_cast<unsigned>(scanned.traits);
+				auto char_count	   = scanned.char_count;
+				auto advance_count = scanned.advance_count;
+				const auto add	   = [&](char32_t c) noexcept
+				{
+					scanned.chars[char_count] = c;
+					char_count += c != U'_'; // digit separators are not kept
+
+					const auto cls = c < 128u ? classes.of[c] : 0u;
+					traits |= cls & 0xFFFFu;
+					if (!(cls & positional_bit))
+						return;
+					const auto has = [&](unsigned t) noexcept { return (traits & t) != 0u; };
+					switch (static_cast<char32_t>(c | 32u))
+					{
+						case U'b':
+							if (char_count == 2u && has(begins_zero))
+								traits |= has_b;
+							break;
+
+						case U'e':
+							if (char_count > 1u && !has(has_b | has_o | has_p | has_t | has_x | has_z | has_colon)
+								&& (!has(has_plus | has_minus) || has(begins_sign)))
+								traits |= has_e;
+							break;
+
+						case U'o':
+							if (char_count == 2u && has(begins_zero))
+								traits |= has_o;
+							break;
+
+						case U'p':
+							if (has(has_x))
+								traits |= has_p;
+							break;
+
+						case U'x':
+							if ((char_count == 2u && has(begins_zero))
+								|| (char_count == 3u && has(begins_sign) && scanned.chars[1] == U'0'))
+								traits |= has_x;
+							break;
+
+						default: TOML_UNREACHABLE;
+					}
+				};
+
+				// ascii bytes already read are scanned by index, so the loop carries nothing through memory
+				const auto text	 = reader.buffered();
+				const auto start = reader.lookahead().offset;
 				do
 				{
-					if (const auto c = la.value; c != U'_')
+					auto i = static_cast<size_t>(la.offset - start);
+					if (la.count != 1u || la.value >= 128u || i >= text.length())
 					{
-						scanned.chars[scanned.char_count++] = c;
-
-						if (is_decimal_digit(c))
-							scanned.add_trait(has_digits);
-						else if (is_ascii_letter(c))
-						{
-							TOML_ASSERT_ASSUME((c >= U'a' && c <= U'z') || (c >= U'A' && c <= U'Z'));
-							switch (static_cast<char32_t>(c | 32u))
-							{
-								case U'b':
-									if (scanned.char_count == 2u && scanned.has_any(begins_zero))
-										scanned.add_trait(has_b);
-									break;
-
-								case U'e':
-									if (scanned.char_count > 1u
-										&& scanned.has_none(has_b | has_o | has_p | has_t | has_x | has_z | has_colon)
-										&& (scanned.has_none(has_plus | has_minus) || scanned.has_any(begins_sign)))
-										scanned.add_trait(has_e);
-									break;
-
-								case U'o':
-									if (scanned.char_count == 2u && scanned.has_any(begins_zero))
-										scanned.add_trait(has_o);
-									break;
-
-								case U'p':
-									if (scanned.has_any(has_x))
-										scanned.add_trait(has_p);
-									break;
-
-								case U'x':
-									if ((scanned.char_count == 2u && scanned.has_any(begins_zero))
-										|| (scanned.char_count == 3u && scanned.has_any(begins_sign)
-											&& scanned.chars[1] == U'0'))
-										scanned.add_trait(has_x);
-									break;
-
-								case U't': scanned.add_trait(has_t); break;
-								case U'z': scanned.add_trait(has_z); break;
-								default: break;
-							}
-						}
-						else if (c <= U':')
-						{
-							TOML_ASSERT_ASSUME(c < U'0' || c > U'9');
-							switch (c)
-							{
-								case U'+': scanned.add_trait(has_plus); break;
-								case U'-': scanned.add_trait(has_minus); break;
-								case U'.': scanned.add_trait(has_dot); break;
-								case U':': scanned.add_trait(has_colon); break;
-								default: break;
-							}
-						}
+						add(la.value);
+						reader.step(la);
+						advance_count++;
+						continue;
 					}
 
-					reader.step(la);
-					scanned.advance_count++;
-					scanned.eof_while_scanning = la.value == eof_mark;
+					auto c = la.value;
+					for (;;)
+					{
+						add(c);
+						advance_count++;
+						i++;
+						if (advance_count >= max_value_scan_length || i >= text.length())
+							break;
+						c = static_cast<unsigned char>(text[i]);
+						if (c >= 128u || (classes.of[c] & ends_value_bit))
+							break;
+					}
+					if (i < text.length() && static_cast<unsigned char>(text[i]) < 128u)
+						la = { start + i, 1u, static_cast<unsigned char>(text[i]) };
+					else
+					{
+						la = { start + i - 1u, 1u, U'\0' };
+						reader.step(la);
+					}
 				}
-				while (scanned.advance_count < max_value_scan_length && !ends_value());
+				while (advance_count < max_value_scan_length && !ends_value());
+
+				scanned.traits			   = static_cast<value_traits>(traits);
+				scanned.char_count		   = char_count;
+				scanned.advance_count	   = advance_count;
+				scanned.eof_while_scanning = la.value == eof_mark;
 			};
 			scan();
 
