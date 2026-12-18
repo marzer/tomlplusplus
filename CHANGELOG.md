@@ -8,6 +8,7 @@
 
 **Changes**
 
+- Faster JSON formatting of ASCII keys and strings (@wissaaamm)
 - Improvements to parsing speed of deeply nested values (#336) (@BraindeadDogge)
 - Improvements to parsing speed: no second pass over the parsed document (#340) (@BraindeadDogge)
 - Improvements to parsing speed of numbers, dates and times (#341) (@BraindeadDogge)
