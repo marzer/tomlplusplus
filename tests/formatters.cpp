@@ -2394,3 +2394,42 @@ TEST_CASE("formatters - parse results")
 }
 
 #endif
+
+namespace
+{
+	// print_indent() is protected, and every built-in formatter uses a short fixed indent
+	struct indent_formatter : impl::formatter
+	{
+		static constexpr impl::formatter_constants constants = {};
+
+		indent_formatter(const toml::node& source, std::string_view indent) noexcept
+			: impl::formatter{ &source, nullptr, constants, { format_flags::indentation, indent } }
+		{}
+
+		std::string print_levels(int levels)
+		{
+			std::ostringstream ss;
+			attach(ss);
+			indent(levels);
+			print_indent();
+			detach();
+			return ss.str();
+		}
+	};
+}
+
+TEST_CASE("formatters - indents longer than the batching buffer")
+{
+	const toml::table data;
+
+	for (const size_t length : { size_t{ 1 }, size_t{ 127 }, size_t{ 128 }, size_t{ 129 }, size_t{ 1000 } })
+	{
+		CAPTURE(length);
+
+		// the indent is viewed, not copied
+		const std::string indent(length, ' ');
+
+		indent_formatter formatter{ data, indent };
+		CHECK(formatter.print_levels(3) == std::string(length * 3u, ' '));
+	}
+}
