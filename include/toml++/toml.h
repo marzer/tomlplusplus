@@ -2,6 +2,6 @@
 #ifndef TOMLPLUSPLUS_H
 #define TOMLPLUSPLUS_H
 
-#include "toml.hpp"
+#include "toml.hpp" // IWYU pragma: export
 
 #endif
