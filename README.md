@@ -228,6 +228,9 @@ won't need to mess with these at all, but if you do, set them before including t
 | `TOML_EXPORTED_STATIC_FUNCTION`   |     define     | API export annotation to add to static functions.                                                         | undefined             |
 | `TOML_HEADER_ONLY`                |    boolean     | Disable this to explicitly control where toml++'s implementation is compiled (e.g. as part of a library). | `1`                   |
 | `TOML_IMPLEMENTATION`             |     define     | Define this to enable compilation of the library's implementation when `TOML_HEADER_ONLY` == `0`.         | undefined             |
+| `TOML_LANG_MAJOR`                 |    integer     | Major version of the TOML language the parser accepts.                                                    | `1`                   |
+| `TOML_LANG_MINOR`                 |    integer     | Minor version of the TOML language the parser accepts.                                                    | `1`                   |
+| `TOML_LANG_PATCH`                 |    integer     | Patch version of the TOML language the parser accepts.                                                    | `0`                   |
 | `TOML_OPTIONAL_TYPE`              |   type name    | Overrides the `optional<T>` type used by the library if you prefer something other than `std::optional`.  | undefined             |
 | `TOML_SMALL_FLOAT_TYPE`           |   type name    | If your codebase has a custom 'small float' type (e.g. half-precision), this tells toml++ about it.       | undefined             |
 | `TOML_SMALL_INT_TYPE`             |   type name    | If your codebase has a custom 'small integer' type (e.g. 24-bits), this tells toml++ about it.            | undefined             |
@@ -305,7 +308,9 @@ UTF-8 decoding is performed using a state machine based on Bjoern Hoehrmann's '[
 - **[@danielbodorin](https://github.com/danielbodorin)** - Fixed stack overflow from deeply nested arrays/inline tables
 - **[@davidstone](http://github.com/davidstone)** - Fixed bug in CMake for modules support
 - **[@DhirenTheHeadlights](https://github.com/DhirenTheHeadlights)** - Reported a bug
+- **[@g4lb](https://github.com/g4lb)** - Sped up parsing of decimal numbers
 - **[@GiulioRomualdi](https://github.com/GiulioRomualdi)** - Added cmake+meson support
+- **[@jfsimoneau](https://github.com/jfsimoneau)** - Fixed a meson option
 - **[@jonestristand](https://github.com/jonestristand)** - Designed and implemented the `toml::path`s feature
 - **[@kcsaul](https://github.com/kcsaul)** - Fixed a bug
 - **[@KevDi](https://github.com/KevDi)** - Reported a bug
@@ -318,11 +323,14 @@ UTF-8 decoding is performed using a state machine based on Bjoern Hoehrmann's '[
 - **[@okureta](https://github.com/okureta)** - Reported a bug
 - **[@peppergrayxyz](https://github.com/peppergrayxyz)** - Reported and suggested a fix for shared-library parse error visibility
 - **[@prince-chrismc](https://github.com/prince-chrismc)** - Added toml++ to ConanCenter, and fixed some typos
+- **[@rafal-c](https://github.com/rafal-c)** - Added a formatting flag
 - **[@rbrugo](https://github.com/rbrugo)** - Helped design a new feature
 - **[@Reedbeta](https://github.com/Reedbeta)** - Fixed a bug and added additional Visual Studio debugger native visualizers
 - **[@Ryan-rsm-McKenzie](https://github.com/Ryan-rsm-McKenzie)** - Add natvis file to cmake install script
+- **[@SAY-5](https://github.com/SAY-5)** - Fixed a parser bug
 - **[@Scrumplex](https://github.com/Scrumplex)** - Tweaked the build scripts
 - **[@shdnx](https://github.com/shdnx)** - Fixed a bug on GCC 8.2.0 and some meson config issues
+- **[@ShereeMorphett](https://github.com/ShereeMorphett)** - Fixed `reinterpret_cast` usage
 - **[@sneves](https://github.com/sneves)** - Helped fix a number of parser bugs
 - **[@sobczyk](https://github.com/sobczyk)** - Reported some bugs
 - **[@std-any-emplace](https://github.com/std-any-emplace)** - Reported some bugs
@@ -332,12 +340,7 @@ UTF-8 decoding is performed using a state machine based on Bjoern Hoehrmann's '[
 - **[@tyler92](https://github.com/tyler92)** - Fixed stack overflow that occurred during fuzzing tests
 - **[@whiterabbit963](https://github.com/whiterabbit963)** - Fixed a bug with `value_or` conversions
 - **[@ximion](https://github.com/ximion)** - Added support for installation with meson
-- **[@rafal-c](https://github.com/rafal-c)** - Added a formatting flag
-- **[@jfsimoneau](https://github.com/jfsimoneau)** - Fixed a meson option
-- **[@ShereeMorphett](https://github.com/ShereeMorphett)** - Fixed `reinterpret_cast` usage
-- **[@SAY-5](https://github.com/SAY-5)** - Fixed a parser bug
 - **[Grigory Gulyuk](https://github.com/BraindeadDogge)** - Sped up parsing of deeply nested values
-- **[@g4lb](https://github.com/g4lb)** - Sped up parsing of decimal numbers
 
 <br>
 

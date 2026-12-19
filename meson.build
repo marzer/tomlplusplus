@@ -132,7 +132,9 @@ global_args += cpp.get_supported_arguments(
 	'-Wno-c2y-extensions',
 	'-Wno-unsafe-buffer-usage',
 	'-Wno-nrvo',
-	'-Wno-poison-system-directories'
+	'-Wno-poison-system-directories',
+	'-Wno-lifetime-safety-intra-tu-suggestions',
+	'-Wno-lifetime-safety-cross-tu-suggestions'
 )
 if is_clang
 	global_args += cpp.get_supported_arguments('-Wno-switch-default')

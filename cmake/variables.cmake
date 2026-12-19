@@ -45,3 +45,9 @@ if(NOT PROJECT_IS_TOP_LEVEL)
     set(tomlplusplus_warning_guard SYSTEM)
   endif()
 endif()
+
+# ---- Other ----
+
+if (PROJECT_IS_TOP_LEVEL)
+  set(CMAKE_EXPORT_COMPILE_COMMANDS ON)   # nocheck
+endif()

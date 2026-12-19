@@ -79,6 +79,14 @@ if(tomlplusplus_EXCEPTIONS)
   add_test(NAME mixed_exceptions_test COMMAND tomlplusplus_mixed_exceptions_test)
 endif()
 
+# ---- TOML_LANG_MINOR=0 ----
+
+add_executable(tomlplusplus_toml_1_0_0_test toml_1_0_0.cpp)
+tomlplusplus_set_compile_options(tomlplusplus_toml_1_0_0_test)
+# header-only, since a compiled library parses TOML 1.1.0
+target_include_directories(tomlplusplus_toml_1_0_0_test PRIVATE "${PROJECT_SOURCE_DIR}/include")
+add_test(NAME toml_1_0_0_test COMMAND tomlplusplus_toml_1_0_0_test)
+
 # ---- check-cmake ----
 
 find_program(check-cmake check-cmake)

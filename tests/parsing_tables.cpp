@@ -777,6 +777,9 @@ TEST_CASE("parsing - inline tables (malformed)")
 						"tbl = {b = 1 c = 2}"sv,
 						"1:14: Error while parsing inline table: expected comma or closing '}', saw 'c'"sv);
 	parsing_should_fail(FILE_LINE_ARGS,
+						"tbl = {b = 1 ; c = 2}"sv,
+						"1:14: Error while parsing inline table: expected comma or closing '}', saw ';'"sv);
+	parsing_should_fail(FILE_LINE_ARGS,
 						"tbl = {b = 1"sv,
 						"1:13: Error while parsing inline table: encountered end-of-file"sv);
 }

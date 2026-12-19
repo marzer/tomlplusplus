@@ -6,14 +6,16 @@
 
 - Fixed the `unicode_allowed` flag being ignored in multi-line YAML strings (#333) (@wissaaamm)
 - Fixed buffer overflow when formatting with a long indent (@aizu-m)
+- Fixed misleading error after a key-value pair in an inline table
+- Fixed transition to TOML v1.1.0 being unconditional (#344)
 
 **Changes**
 
 - Faster JSON formatting of ASCII keys and strings (@wissaaamm)
-- Improvements to parsing speed of deeply nested values (#336) (@BraindeadDogge)
-- Improvements to parsing speed: no second pass over the parsed document (#340) (@BraindeadDogge)
-- Improvements to parsing speed of numbers, dates and times (#341) (@BraindeadDogge)
-- Improvements to parsing speed of decimal numbers (#338) (@g4lb)
+- Faster parsing of deeply nested values (#336) (@BraindeadDogge)
+- Faster parsing speed: no second pass over the parsed document (#340) (@BraindeadDogge)
+- Faster parsing of numbers, dates and times (#341) (@BraindeadDogge)
+- Faster parsing of decimal numbers (#338) (@g4lb)
 
 ## v3.5.1
 

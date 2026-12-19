@@ -108,7 +108,7 @@ class function_view<R(P...)> final
 	}
 
 	TOML_NODISCARD
-	operator bool() const noexcept
+	explicit operator bool() const noexcept
 	{
 		return !!ptr_;
 	}

@@ -191,7 +191,7 @@ TOML_ANON_NAMESPACE_START
 			: path_{ &path },
 			  previous_size_{ path.size() }
 		{
-			path.push_back(&k);
+			path_->push_back(&k);
 		}
 
 		// restores instead of popping, as the parser's scopes do (#288)

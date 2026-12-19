@@ -91,3 +91,18 @@ if has_exceptions
 		)
 	)
 endif
+
+#-----------------------------------------------------------------------------------------------------------------------
+# TOML_LANG_MINOR=0
+#-----------------------------------------------------------------------------------------------------------------------
+
+test(
+	'toml 1.0.0',
+	executable(
+		'tomlplusplus_toml_1_0_0_test',
+		files('toml_1_0_0.cpp'),
+		cpp_args: global_args,
+		include_directories: include_dir,
+		override_options: global_overrides
+	)
+)

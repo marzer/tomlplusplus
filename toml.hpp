@@ -1344,11 +1344,24 @@ TOML_ENABLE_WARNINGS;
 #define TOML_LIB_MINOR 5
 #define TOML_LIB_PATCH 1
 
+#ifndef TOML_LANG_MAJOR
 #define TOML_LANG_MAJOR 1
+#endif
+
+#ifndef TOML_LANG_MINOR
 #define TOML_LANG_MINOR 1
+#endif
+
+#ifndef TOML_LANG_PATCH
 #define TOML_LANG_PATCH 0
+#endif
 
 //********  impl/preprocessor.hpp  *************************************************************************************
+
+#if TOML_MAKE_VERSION(TOML_LANG_MAJOR, TOML_LANG_MINOR, TOML_LANG_PATCH) != TOML_MAKE_VERSION(1, 0, 0)			\
+	&& TOML_MAKE_VERSION(TOML_LANG_MAJOR, TOML_LANG_MINOR, TOML_LANG_PATCH) != TOML_MAKE_VERSION(1, 1, 0)
+	#error TOML_LANG_MAJOR, TOML_LANG_MINOR and TOML_LANG_PATCH must select TOML 1.0.0 or 1.1.0.
+#endif
 
 #define	TOML_LIB_SINGLE_HEADER 1
 
@@ -15294,21 +15307,21 @@ TOML_IMPL_NAMESPACE_START
 			}
 			else if (sequence_value < 0x800u)
 			{
-				str += static_cast<char>((sequence_value >> 6) | 0xC0u);
-				str += static_cast<char>((sequence_value & 0x3Fu) | 0x80u);
+				str.append({ static_cast<char>((sequence_value >> 6) | 0xC0u),
+							 static_cast<char>((sequence_value & 0x3Fu) | 0x80u) });
 			}
 			else if (sequence_value < 0x10000u)
 			{
-				str += static_cast<char>((sequence_value >> 12) | 0xE0u);
-				str += static_cast<char>(((sequence_value >> 6) & 0x3Fu) | 0x80u);
-				str += static_cast<char>((sequence_value & 0x3Fu) | 0x80u);
+				str.append({ static_cast<char>((sequence_value >> 12) | 0xE0u),
+							 static_cast<char>(((sequence_value >> 6) & 0x3Fu) | 0x80u),
+							 static_cast<char>((sequence_value & 0x3Fu) | 0x80u) });
 			}
 			else
 			{
-				str += static_cast<char>((sequence_value >> 18) | 0xF0u);
-				str += static_cast<char>(((sequence_value >> 12) & 0x3Fu) | 0x80u);
-				str += static_cast<char>(((sequence_value >> 6) & 0x3Fu) | 0x80u);
-				str += static_cast<char>((sequence_value & 0x3Fu) | 0x80u);
+				str.append({ static_cast<char>((sequence_value >> 18) | 0xF0u),
+							 static_cast<char>(((sequence_value >> 12) & 0x3Fu) | 0x80u),
+							 static_cast<char>(((sequence_value >> 6) & 0x3Fu) | 0x80u),
+							 static_cast<char>((sequence_value & 0x3Fu) | 0x80u) });
 			}
 			return true;
 		}
@@ -15329,10 +15342,12 @@ TOML_IMPL_NAMESPACE_START
 				case U't': str += '\t'; break;
 				case U'"': str += '"'; break;
 				case U'\\': str += '\\'; break;
+#if TOML_LANG_AT_LEAST(1, 1, 0)
 				case U'e': str += '\x1B'; break;
 
 				// unicode scalar sequences
 				case U'x': [[fallthrough]];
+#endif
 				case U'u': [[fallthrough]];
 				case U'U':
 					return parse_unicode_escape(str);
@@ -16081,9 +16096,13 @@ TOML_IMPL_NAMESPACE_START
 			return_if_error({});
 			time result{ hour, minute };
 
-			// ':' (early-exiting is allowed; seconds are optional)
+			// ':' (seconds are optional from toml 1.1.0)
+#if TOML_LANG_AT_LEAST(1, 1, 0)
 			if (is_eof() || is_value_terminator(*cp) || (part_of_datetime && is_match(*cp, U'+', U'-', U'Z', U'z')))
 				return result;
+#else
+			set_error_and_return_if_eof({});
+#endif
 			if (*cp != U':')
 				set_error_and_return_default("expected ':', saw '"sv, *cp, "'"sv);
 			advance_and_return_if_error_or_unexpected_eof({});
@@ -17559,8 +17578,12 @@ TOML_IMPL_NAMESPACE_START
 
 		while (!is_error())
 		{
+#if TOML_LANG_AT_LEAST(1, 1, 0)
 			while (consume_whitespace() || consume_line_break() || consume_comment())
 				continue;
+#else
+			consume_whitespace();
+#endif
 			return_if_error({});
 			set_error_and_return_if_eof({});
 
@@ -17576,24 +17599,27 @@ TOML_IMPL_NAMESPACE_START
 			// closing '}'
 			else if (*cp == U'}')
 			{
+#if !TOML_LANG_AT_LEAST(1, 1, 0)
+				// trailing comma
+				if (!after_kvp && !tbl.empty())
+					set_error_and_return_default("expected key-value pair, saw closing '}' (dangling comma)"sv);
+#endif
 				advance_and_return_if_error({});
 				break;
 			}
 
-			// key-value pair
-			else if (is_string_delimiter(*cp) || is_bare_key_character(*cp))
+			// must be a key-value pair
+			else
 			{
 				if (after_kvp)
 					set_error_and_return_default("expected comma or closing '}', saw '"sv, *cp, "'"sv);
+				if (!is_string_delimiter(*cp) && !is_bare_key_character(*cp))
+					set_error_and_return_default("expected key or closing '}', saw '"sv, *cp, "'"sv);
 				after_kvp = true;
 
 				parse_key_value_pair_and_insert(&tbl);
 				return_if_error({});
 			}
-
-			// ???
-			else
-				set_error_and_return_default("expected key or closing '}', saw '"sv, *cp, "'"sv);
 		}
 
 		return_if_error({});
@@ -18672,7 +18698,7 @@ TOML_ANON_NAMESPACE_START
 			: path_{ &path },
 			  previous_size_{ path.size() }
 		{
-			path.push_back(&k);
+			path_->push_back(&k);
 		}
 
 		// restores instead of popping, as the parser's scopes do (#288)

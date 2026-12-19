@@ -105,6 +105,8 @@ function(tomlplusplus_set_compile_options target)
           -Wno-unsafe-buffer-usage
           -Wno-nrvo
           -Wno-poison-system-directories
+          -Wno-lifetime-safety-intra-tu-suggestions
+          -Wno-lifetime-safety-cross-tu-suggestions
       )
     endif()
   elseif(CMAKE_CXX_COMPILER_ID STREQUAL "GNU")
