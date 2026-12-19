@@ -654,6 +654,14 @@ unicode_lines_controls = "\u00E9\n\u0001")"sv);
 	}
 }
 
+TEST_CASE("formatters - JSON ASCII strings")
+{
+	const auto data = toml::table{ { "key\n", "a\t'\"\\\x7F"sv } };
+	CHECK(print_with<json_formatter>(data) == R"({
+    "key\n" : "a\t'\"\\\u007F"
+})"sv);
+}
+
 TEST_CASE("formatters - malformed UTF-8")
 {
 	SECTION("a sequence cut short at the end is escaped like other invalid bytes")

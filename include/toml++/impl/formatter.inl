@@ -230,6 +230,10 @@ TOML_ANON_NAMESPACE_START
 		// ascii fast path
 		if (impl::is_ascii(str.data(), str.length()))
 		{
+			// JSON always uses double quotes. print_escaped_ascii handles the escapes.
+			if (dialect == impl::string_dialect::json)
+				return formatted_string_traits::non_bare;
+
 			static constexpr auto all_ascii_traits =
 				formatted_string_traits::all
 				& ~(formatted_string_traits::non_ascii | formatted_string_traits::malformed);
