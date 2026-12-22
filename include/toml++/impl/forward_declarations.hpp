@@ -1036,6 +1036,10 @@ TOML_IMPL_NAMESPACE_START
 	template <typename T, typename... U>
 	inline constexpr bool is_natively_one_of = is_one_of<native_type_of<T>, U...>;
 
+	template <typename T>
+	TOML_NODISCARD
+	inline bool value_equals(const value<native_type_of<T>>& lhs, const T& rhs) noexcept(!is_wide_string<T>);
+
 	// native value types => nodes
 	template <typename T>
 	struct node_wrapper

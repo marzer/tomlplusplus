@@ -4,6 +4,7 @@
 
 **Fixes**
 
+- Fixed equality failing to compile for converted value types
 - Fixed the `unicode_allowed` flag being ignored in multi-line YAML strings (#333) (@wissaaamm)
 - Fixed buffer overflow when formatting with a long indent (@aizu-m)
 - Fixed misleading error after a key-value pair in an inline table

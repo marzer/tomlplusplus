@@ -430,6 +430,52 @@ TEST_CASE("arrays - equality")
 		CHECK(arr == std::vector<const char*>{ "a", "b" });
 		CHECK(arr != std::vector<std::string>{ "a", "c" });
 		CHECK(arr != std::vector<int>{ 1, 2 });
+
+#if TOML_HAS_CHAR8
+		const std::vector<std::u8string> u8vec{ u8"a", u8"b" };
+		const std::vector<std::u8string_view> u8views{ u8"a", u8"b" };
+		const std::vector<const char8_t*> u8ptrs{ u8"a", u8"b" };
+		const auto u8ilist = std::initializer_list<const char8_t*>{ u8"a", u8"b" };
+		CHECK(arr == u8vec);
+		CHECK(u8vec == arr);
+		CHECK(arr == u8views);
+		CHECK(arr == u8ptrs);
+		CHECK(arr == u8ilist);
+		CHECK(arr != std::vector<std::u8string>{ u8"a", u8"c" });
+		static_assert(noexcept(arr == u8vec));
+		static_assert(noexcept(arr == u8ilist));
+#endif
+	}
+
+	SECTION("vectors and initialiser lists of scoped enums")
+	{
+		enum class int_enum : int
+		{
+			one = 1,
+			two = 2
+		};
+		enum class bool_enum : bool
+		{
+			no	= false,
+			yes = true
+		};
+
+		const array ints{ 1, 2 };
+		const std::vector<int_enum> ivec{ int_enum::one, int_enum::two };
+		const auto iilist = std::initializer_list<int_enum>{ int_enum::one, int_enum::two };
+		CHECK(ints == ivec);
+		CHECK(ivec == ints);
+		CHECK(ints == iilist);
+		CHECK(ints != std::vector<int_enum>{ int_enum::two, int_enum::one });
+		CHECK(ints != std::vector<bool_enum>{ bool_enum::no, bool_enum::yes });
+		static_assert(noexcept(ints == ivec));
+
+		const array bools{ false, true };
+		const std::vector<bool_enum> bvec{ bool_enum::no, bool_enum::yes };
+		CHECK(bools == bvec);
+		CHECK(bvec == bools);
+		CHECK(bools != std::vector<bool_enum>{ bool_enum::yes, bool_enum::no });
+		static_assert(noexcept(bools == bvec));
 	}
 }
 
