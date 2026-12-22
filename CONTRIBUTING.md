@@ -17,7 +17,7 @@ directive to `include/toml++/toml.hpp`.
 
 For the most part the library tries to look like idiomatic standard-library-style C++, so between that and using `pre-commit`/`clang-format`, there's not much to think about.
 
-One thing to be very aware of is compile times - the library is primarly a header-only project, so
+One thing to be very aware of is compile times - the library is primarily a header-only project, so
 many choices are made to avoid including certain expensive standard-library headers (e.g. `<filesystem>`, `<algorithm>`).
 
 <br>
