@@ -7919,7 +7919,7 @@ TOML_NAMESPACE_START
 			for (const auto& list_elem : rhs)
 			{
 				const auto elem = lhs.get_as<impl::native_type_of<element_type>>(i++);
-				if (!elem || !impl::value_equals(*elem, list_elem))
+				if (!elem || !impl::value_equals<element_type>(*elem, list_elem))
 					return false;
 			}
 
