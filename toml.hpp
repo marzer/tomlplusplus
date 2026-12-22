@@ -2762,18 +2762,16 @@ TOML_IMPL_NAMESPACE_START
 	using std::signbit;
 #endif
 
-	// printf, strtod and libc++'s from_chars follow the rounding mode, and strtod raises floating-point exceptions
-	// that trap in programs which unmask them
+	// printf, strtod and libc++'s from_chars follow the rounding mode, and strtod can trap with exceptions unmasked.
+	// feholdexcept leaves denormals-are-zero enabled, which makes printf lose subnormals on macOS
 	struct default_fenv
 	{
 		std::fenv_t saved = {};
 
 		default_fenv() noexcept
 		{
-			std::feholdexcept(&saved);
-#ifdef FE_TONEAREST
-			std::fesetround(FE_TONEAREST);
-#endif
+			std::fegetenv(&saved);
+			std::fesetenv(FE_DFL_ENV);
 		}
 
 		~default_fenv() noexcept

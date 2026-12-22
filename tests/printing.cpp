@@ -331,9 +331,12 @@ TEST_CASE("printing - subnormals with denormals-are-zero set")
 		const auto csr		= _mm_getcsr();
 		_MM_SET_DENORMALS_ZERO_MODE(_MM_DENORMALS_ZERO_ON);
 		_MM_SET_FLUSH_ZERO_MODE(_MM_FLUSH_ZERO_ON);
-		const auto str = streamed(node);
+		const auto before = _mm_getcsr();
+		const auto str	  = streamed(node);
+		const auto after  = _mm_getcsr();
 		_mm_setcsr(csr);
 		CHECK(str == expected);
+		CHECK(after == before);
 	}
 }
 

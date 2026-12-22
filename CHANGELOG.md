@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+**Fixes**
+
+- Fixed subnormal floats printing as zero on Intel Macs
+
 ## v3.5.2
 
 **Fixes**
