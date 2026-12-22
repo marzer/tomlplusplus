@@ -1354,7 +1354,9 @@ TOML_NAMESPACE_START
 			return ref_cast<time>(*this)->template to_chrono<typename is_chrono_hh_mm_ss<T>::duration_type>();
 		else
 #endif
+		{
 			return { this->get_value_exact<T>() };
+		}
 	}
 
 	template <typename T>

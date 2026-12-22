@@ -4498,6 +4498,13 @@ TOML_ANON_NAMESPACE_START
 		// get size; a pipe has none and is parsed as a stream.
 		// opening with ios::ate would close it again when the seek fails
 		const auto file_size = file.seekg(0, std::ifstream::end).tellg();
+
+#if !TOML_WINDOWS // windows can't open a directory, and ignores a trailing "/."
+		// a directory can look like a pipe or an empty file, and libc++ hides the failure to read it
+		if (file_size <= 0 && std::ifstream{ file_path_str + "/." }.is_open())
+			TOML_PARSE_FILE_ERROR("File could not be read", file_path_str);
+#endif
+
 		if (file_size == -1)
 		{
 			file.clear();

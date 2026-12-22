@@ -1,6 +1,6 @@
 //----------------------------------------------------------------------------------------------------------------------
 //
-// toml++ v3.5.1
+// toml++ v3.5.2
 // https://github.com/marzer/tomlplusplus
 // SPDX-License-Identifier: MIT
 //
@@ -1342,7 +1342,7 @@ TOML_ENABLE_WARNINGS;
 
 #define TOML_LIB_MAJOR 3
 #define TOML_LIB_MINOR 5
-#define TOML_LIB_PATCH 1
+#define TOML_LIB_PATCH 2
 
 #ifndef TOML_LANG_MAJOR
 #define TOML_LANG_MAJOR 1
@@ -6573,7 +6573,9 @@ TOML_NAMESPACE_START
 			return ref_cast<time>(*this)->template to_chrono<typename is_chrono_hh_mm_ss<T>::duration_type>();
 		else
 #endif
+		{
 			return { this->get_value_exact<T>() };
+		}
 	}
 
 	template <typename T>
@@ -17778,6 +17780,13 @@ TOML_ANON_NAMESPACE_START
 		// get size; a pipe has none and is parsed as a stream.
 		// opening with ios::ate would close it again when the seek fails
 		const auto file_size = file.seekg(0, std::ifstream::end).tellg();
+
+#if !TOML_WINDOWS // windows can't open a directory, and ignores a trailing "/."
+		// a directory can look like a pipe or an empty file, and libc++ hides the failure to read it
+		if (file_size <= 0 && std::ifstream{ file_path_str + "/." }.is_open())
+			TOML_PARSE_FILE_ERROR("File could not be read", file_path_str);
+#endif
+
 		if (file_size == -1)
 		{
 			file.clear();

@@ -902,6 +902,27 @@ TEST_CASE("parsing - files")
 		const auto path = std::filesystem::temp_directory_path().string();
 		CHECK(parse_failure([&]() { return toml::parse_file(path); }).has_value());
 	}
+
+#ifdef __linux__
+
+	SECTION("a directory that looks like a pipe or an empty file")
+	{
+		for (const auto path : { "/dev/shm"sv, "/proc"sv })
+		{
+			if (!std::filesystem::is_directory(path))
+				continue;
+
+			INFO(path);
+			const auto err = parse_failure([&]() { return toml::parse_file(path); });
+			REQUIRE(err);
+			CHECK(err->description() == "File could not be read"sv);
+			CHECK(err->source().begin == source_position{});
+			REQUIRE(err->source().path);
+			CHECK(*err->source().path == path);
+		}
+	}
+
+#endif
 }
 
 #ifdef __linux__

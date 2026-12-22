@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.18...4.4)
-project(tomlplusplus_compare LANGUAGES C CXX)
+project(tomlplusplus_compare VERSION 1.0.0 LANGUAGES C CXX)
 
 # compare.py sets these
 set(SOURCE "" CACHE STRING "Source file of the program")

@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## v3.5.2
 
 **Fixes**
 
@@ -13,6 +13,7 @@
 - Fixed wrong values when converting `date_time` to coarse durations (#339) (@yxshee)
 - Fixed compile error when using unsigned `local_time` durations (#339) (@yxshee)
 - Fixed `CMAKE_EXPORT_COMPILE_COMMANDS=OFF` being ignored
+- Fixed `toml::parse_file()` succeeding on some directories
 
 **Performance improvements**
 

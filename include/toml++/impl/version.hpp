@@ -6,7 +6,7 @@
 
 #define TOML_LIB_MAJOR 3
 #define TOML_LIB_MINOR 5
-#define TOML_LIB_PATCH 1
+#define TOML_LIB_PATCH 2
 
 #ifndef TOML_LANG_MAJOR
 #define TOML_LANG_MAJOR 1

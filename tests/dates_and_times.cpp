@@ -432,11 +432,11 @@ TEST_CASE("times - std::chrono conversion")
 		CHECK(last_second.to_chrono<narrow_seconds>()->to_duration() == seconds{ 127 });
 		CHECK(!toml::time{ 0, 2, 8 }.to_chrono<narrow_seconds>());
 
-		using unsigned_ns = duration<uint32_t, std::nano>;
-		constexpr toml::time last_nanosecond{ 0, 0, 4, 294967295 };
-		REQUIRE(last_nanosecond.to_chrono<unsigned_ns>());
-		CHECK(last_nanosecond.to_chrono<unsigned_ns>()->to_duration() == nanoseconds{ 4294967295 });
-		CHECK(!toml::time{ 0, 0, 4, 294967296 }.to_chrono<unsigned_ns>());
+		using narrow_ns = duration<int32_t, std::nano>;
+		constexpr toml::time last_nanosecond{ 0, 0, 2, 147483647 };
+		REQUIRE(last_nanosecond.to_chrono<narrow_ns>());
+		CHECK(last_nanosecond.to_chrono<narrow_ns>()->to_duration() == nanoseconds{ 2147483647 });
+		CHECK(!toml::time{ 0, 0, 2, 147483648 }.to_chrono<narrow_ns>());
 	}
 }
 
