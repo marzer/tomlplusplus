@@ -1627,9 +1627,13 @@ TOML_NAMESPACE_START
 
 		template <typename T>
 		TOML_NODISCARD
-		static bool equal_to_container(const array& lhs, const T& rhs) noexcept
+		static bool equal_to_container(const array& lhs, const T& rhs) //
+			noexcept(!impl::is_wide_string<std::remove_const_t<typename T::value_type>>)
 		{
 			using element_type = std::remove_const_t<typename T::value_type>;
+			static_assert(!impl::is_wide_string<element_type> || TOML_ENABLE_WINDOWS_COMPAT,
+						  "Comparison with wide-character strings is only "
+						  "supported on Windows with TOML_ENABLE_WINDOWS_COMPAT enabled");
 			static_assert(
 				impl::is_losslessly_convertible_to_native<element_type>,
 				"Container element type must be losslessly convertible to one of the native TOML value types");
@@ -1641,15 +1645,7 @@ TOML_NAMESPACE_START
 			for (const auto& list_elem : rhs)
 			{
 				const auto elem = lhs.get_as<impl::native_type_of<element_type>>(i++);
-				if (!elem)
-					return false;
-
-				if constexpr (impl::is_string_like<element_type>)
-				{
-					if (*elem != impl::string_like_to_view(list_elem))
-						return false;
-				}
-				else if (*elem != list_elem)
+				if (!elem || !impl::value_equals<element_type>(*elem, list_elem))
 					return false;
 			}
 
@@ -1689,7 +1685,7 @@ TOML_NAMESPACE_START
 		/// \brief	Initializer list equality operator.
 		template <typename T>
 		TOML_NODISCARD
-		friend bool operator==(const array& lhs, std::initializer_list<T> rhs) noexcept
+		friend bool operator==(const array& lhs, std::initializer_list<T> rhs) noexcept(!impl::is_wide_string<T>)
 		{
 			return equal_to_container(lhs, rhs);
 		}
@@ -1698,7 +1694,7 @@ TOML_NAMESPACE_START
 		/// \brief	Vector equality operator.
 		template <typename T>
 		TOML_NODISCARD
-		friend bool operator==(const array& lhs, const std::vector<T>& rhs) noexcept
+		friend bool operator==(const array& lhs, const std::vector<T>& rhs) noexcept(!impl::is_wide_string<T>)
 		{
 			return equal_to_container(lhs, rhs);
 		}

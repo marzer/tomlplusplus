@@ -79,6 +79,42 @@ TEST_CASE("windows compat")
 		static_assert(noexcept(name != ""sv));
 	}
 
+	// array comparisons
+	{
+		const auto authors_view = tbl[L"library"][L"authors"];
+		const auto& authors		= *authors_view.as_array();
+		const std::vector<std::wstring> expected{ L"Mark Gillard <mark.gillard@outlook.com.au>" };
+		const std::vector<std::wstring_view> expected_views{ L"Mark Gillard <mark.gillard@outlook.com.au>"sv };
+		const std::vector<const wchar_t*> expected_ptrs{ L"Mark Gillard <mark.gillard@outlook.com.au>" };
+		const auto expected_ilist =
+			std::initializer_list<const wchar_t*>{ L"Mark Gillard <mark.gillard@outlook.com.au>" };
+		const std::vector<std::wstring> other{ L"someone else" };
+
+		CHECK(authors == expected);
+		CHECK(expected == authors);
+		CHECK(!(authors != expected));
+		CHECK(authors == expected_views);
+		CHECK(authors == expected_ptrs);
+		CHECK(authors == expected_ilist);
+		CHECK(expected_ilist == authors);
+		CHECK(authors != other);
+		CHECK(other != authors);
+		CHECK(authors_view == expected);
+		CHECK(expected == authors_view);
+		CHECK(authors_view == expected_ilist);
+		CHECK(authors_view != other);
+		CHECK(tbl[L"library"][L"name"] != expected);
+
+#if !TOML_DISABLE_NOEXCEPT_NOEXCEPT
+		static_assert(!noexcept(authors == expected));
+		static_assert(!noexcept(expected == authors));
+		static_assert(!noexcept(authors != expected));
+		static_assert(!noexcept(authors == expected_ilist));
+		static_assert(!noexcept(authors_view == expected));
+		static_assert(!noexcept(authors_view == expected_ilist));
+#endif
+	}
+
 	// table manipulation
 	tbl.insert(L"foo", L"bar");
 	REQUIRE(tbl.contains("foo"));

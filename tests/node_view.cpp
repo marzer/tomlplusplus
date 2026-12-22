@@ -357,6 +357,50 @@ TEST_CASE("node_view - equality")
 		CHECK(tbl["time"] == sample_time);
 		CHECK(tbl["date_time"] == sample_date_time);
 		CHECK(ctbl["date_time"] != date_time{ sample_date });
+
+		enum class int_enum : int
+		{
+			answer = 42,
+			wrong  = 43
+		};
+		enum class bool_enum : bool
+		{
+			no	= false,
+			yes = true
+		};
+		const auto int_view	 = tbl["int"];
+		const auto bool_view = tbl["bool"];
+		CHECK(int_view == int_enum::answer);
+		CHECK(int_enum::answer == tbl["int"]);
+		CHECK(tbl["int"] != int_enum::wrong);
+		CHECK(tbl["str"] != int_enum::answer);
+		CHECK(bool_view == bool_enum::yes);
+		CHECK(bool_enum::yes == tbl["bool"]);
+		CHECK(tbl["bool"] != bool_enum::no);
+		CHECK(tbl["int"] != bool_enum::yes);
+		static_assert(noexcept(int_view == int_enum::answer));
+		static_assert(noexcept(bool_view == bool_enum::yes));
+
+#if TOML_HAS_CHAR8
+		const std::u8string u8s{ u8"hello" };
+		const std::u8string_view u8sv{ u8"hello" };
+		const char8_t* const u8ptr = u8"hello";
+		const auto str_view		   = tbl["str"];
+		CHECK(str_view == u8"hello");
+		CHECK(u8"hello" == tbl["str"]);
+		CHECK(tbl["str"] == u8s);
+		CHECK(tbl["str"] == u8sv);
+		CHECK(tbl["str"] == u8ptr);
+		CHECK(tbl["str"] != u8"goodbye");
+		CHECK(tbl["int"] != u8"hello");
+		static_assert(noexcept(str_view == u8"hello"));
+		static_assert(noexcept(str_view == u8sv));
+
+		table nul_tbl{ { "s"sv, std::string{ "a\0b", 3u } } };
+		CHECK(nul_tbl["s"] == std::u8string_view{ u8"a\0b", 3u });
+		CHECK(nul_tbl["s"] != std::u8string_view{ u8"a\0c", 3u });
+		CHECK(nul_tbl["s"] != u8"a");
+#endif
 	}
 }
 

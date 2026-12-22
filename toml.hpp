@@ -2504,6 +2504,10 @@ TOML_IMPL_NAMESPACE_START
 	template <typename T, typename... U>
 	inline constexpr bool is_natively_one_of = is_one_of<native_type_of<T>, U...>;
 
+	template <typename T>
+	TOML_NODISCARD
+	inline bool value_equals(const value<native_type_of<T>>& lhs, const T& rhs) noexcept(!is_wide_string<T>);
+
 	// native value types => nodes
 	template <typename T>
 	struct node_wrapper
@@ -5210,24 +5214,8 @@ TOML_NAMESPACE_START
 						  "Comparison with wide-character strings is only "
 						  "supported on Windows with TOML_ENABLE_WINDOWS_COMPAT enabled");
 
-			if constexpr (impl::is_wide_string<T>)
-			{
-#if TOML_ENABLE_WINDOWS_COMPAT
-				return lhs == impl::narrow(rhs);
-#else
-				static_assert(impl::always_false<T>, "Evaluated unreachable branch");
-#endif
-			}
-			else
-			{
-				const auto val = lhs.as<impl::native_type_of<T>>();
-				if constexpr (impl::is_string_like<T>)
-					return val && *val == impl::string_like_to_view(rhs);
-				else if constexpr (impl::is_natively_one_of<T, double>)
-					return val && *val == static_cast<double>(rhs);
-				else
-					return val && *val == rhs;
-			}
+			const auto val = lhs.as<impl::native_type_of<T>>();
+			return val && impl::value_equals(*val, rhs);
 		}
 		TOML_ASYMMETRICAL_EQUALITY_OPS(const node_view&,
 									   const T&,
@@ -6655,6 +6643,40 @@ TOML_NAMESPACE_START
 }
 TOML_NAMESPACE_END;
 
+TOML_IMPL_NAMESPACE_START
+{
+	template <typename T>
+	TOML_NODISCARD
+	inline bool value_equals(const value<native_type_of<T>>& lhs, const T& rhs) noexcept(!is_wide_string<T>)
+	{
+		static_assert(is_losslessly_convertible_to_native<T>);
+
+		if constexpr (is_wide_string<T>)
+		{
+#if TOML_ENABLE_WINDOWS_COMPAT
+			return lhs == narrow(rhs);
+#else
+			static_assert(always_false<T>, "Evaluated unreachable branch");
+#endif
+		}
+#if TOML_HAS_CHAR8
+		else if constexpr (is_one_of<std::decay_t<T>, const char8_t*, char8_t*>)
+			return lhs == std::string_view{ reinterpret_cast<const char*>(static_cast<const char8_t*>(rhs)) };
+		else if constexpr (is_one_of<remove_cvref<T>, std::u8string, std::u8string_view>)
+			return lhs == std::string_view{ reinterpret_cast<const char*>(rhs.data()), rhs.length() };
+#endif
+		else if constexpr (is_string_like<T>)
+			return lhs == string_like_to_view(rhs);
+		else if constexpr (std::is_enum_v<T>)
+			return lhs == static_cast<native_type_of<T>>(static_cast<underlying_type<T>>(rhs));
+		else if constexpr (is_natively_one_of<T, double>)
+			return lhs == static_cast<double>(rhs);
+		else
+			return lhs == rhs;
+	}
+}
+TOML_IMPL_NAMESPACE_END;
+
 #ifdef _MSC_VER
 #pragma pop_macro("min")
 #pragma pop_macro("max")
@@ -7879,9 +7901,13 @@ TOML_NAMESPACE_START
 
 		template <typename T>
 		TOML_NODISCARD
-		static bool equal_to_container(const array& lhs, const T& rhs) noexcept
+		static bool equal_to_container(const array& lhs, const T& rhs) //
+			noexcept(!impl::is_wide_string<std::remove_const_t<typename T::value_type>>)
 		{
 			using element_type = std::remove_const_t<typename T::value_type>;
+			static_assert(!impl::is_wide_string<element_type> || TOML_ENABLE_WINDOWS_COMPAT,
+						  "Comparison with wide-character strings is only "
+						  "supported on Windows with TOML_ENABLE_WINDOWS_COMPAT enabled");
 			static_assert(
 				impl::is_losslessly_convertible_to_native<element_type>,
 				"Container element type must be losslessly convertible to one of the native TOML value types");
@@ -7893,15 +7919,7 @@ TOML_NAMESPACE_START
 			for (const auto& list_elem : rhs)
 			{
 				const auto elem = lhs.get_as<impl::native_type_of<element_type>>(i++);
-				if (!elem)
-					return false;
-
-				if constexpr (impl::is_string_like<element_type>)
-				{
-					if (*elem != impl::string_like_to_view(list_elem))
-						return false;
-				}
-				else if (*elem != list_elem)
+				if (!elem || !impl::value_equals<element_type>(*elem, list_elem))
 					return false;
 			}
 
@@ -7924,7 +7942,7 @@ TOML_NAMESPACE_START
 
 		template <typename T>
 		TOML_NODISCARD
-		friend bool operator==(const array& lhs, std::initializer_list<T> rhs) noexcept
+		friend bool operator==(const array& lhs, std::initializer_list<T> rhs) noexcept(!impl::is_wide_string<T>)
 		{
 			return equal_to_container(lhs, rhs);
 		}
@@ -7932,7 +7950,7 @@ TOML_NAMESPACE_START
 
 		template <typename T>
 		TOML_NODISCARD
-		friend bool operator==(const array& lhs, const std::vector<T>& rhs) noexcept
+		friend bool operator==(const array& lhs, const std::vector<T>& rhs) noexcept(!impl::is_wide_string<T>)
 		{
 			return equal_to_container(lhs, rhs);
 		}

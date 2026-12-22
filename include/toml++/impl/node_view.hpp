@@ -618,24 +618,8 @@ TOML_NAMESPACE_START
 						  "Comparison with wide-character strings is only "
 						  "supported on Windows with TOML_ENABLE_WINDOWS_COMPAT enabled");
 
-			if constexpr (impl::is_wide_string<T>)
-			{
-#if TOML_ENABLE_WINDOWS_COMPAT
-				return lhs == impl::narrow(rhs);
-#else
-				static_assert(impl::always_false<T>, "Evaluated unreachable branch");
-#endif
-			}
-			else
-			{
-				const auto val = lhs.as<impl::native_type_of<T>>();
-				if constexpr (impl::is_string_like<T>)
-					return val && *val == impl::string_like_to_view(rhs);
-				else if constexpr (impl::is_natively_one_of<T, double>)
-					return val && *val == static_cast<double>(rhs);
-				else
-					return val && *val == rhs;
-			}
+			const auto val = lhs.as<impl::native_type_of<T>>();
+			return val && impl::value_equals(*val, rhs);
 		}
 		TOML_ASYMMETRICAL_EQUALITY_OPS(const node_view&,
 									   const T&,
