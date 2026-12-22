@@ -212,9 +212,9 @@ To add a Go, JavaScript or Python library, add it to `IMPLEMENTATIONS` in the sc
 source file in `benchmarks/compare/cpp`.
 
 The [benchmarks page](https://marzer.github.io/tomlplusplus/benchmarks.html) in the docs shows the results of the
-`benchmarks` workflow, which runs every month, for each release and when `benchmarks/` changes on `master`. It writes the
-results to `benchmarks.json` on the `ci-metadata` branch, and the page downloads them from there. If any library fails to
-build or run, the workflow fails and publishes nothing.
+`benchmarks` workflow, which runs every month and for each release. It writes the results to `benchmarks.json` on the
+`ci-metadata` branch, and the page downloads them from there. If any library fails to build or run, the workflow fails
+and publishes nothing.
 
 <br>
 

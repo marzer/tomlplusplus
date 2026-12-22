@@ -116,6 +116,7 @@
 }
 
 #benchmarks table {
+	width: 100%;
 	font-size: 0.85em;
 	font-variant-numeric: tabular-nums;
 }
@@ -123,7 +124,6 @@
 #benchmarks th,
 #benchmarks td {
 	text-align: right;
-	white-space: nowrap;
 }
 
 #benchmarks th:first-child {

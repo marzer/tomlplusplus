@@ -1,15 +1,19 @@
 @page benchmarks Benchmarks
 @tableofcontents
 
-These charts compare toml++ with older versions of itself, and with other libraries for C, C++, Go, JavaScript, Python
+These results compare toml++ with older versions of itself, and with other libraries for C, C++, Go, JavaScript, Python
 and Rust. The comparison runs on GitHub Actions every month and for each release of toml++, and uses the latest release
 of the other libraries.
+
+<!-- --------------------------------------------------------------------------------------------------------------- -->
+
+@section benchmarks-results Results
 
 @htmlonly
 
 <link rel="stylesheet" href="benchmarks.css">
 <div id="benchmarks" data-src="https://raw.githubusercontent.com/marzer/tomlplusplus/ci-metadata/benchmarks.json">
-<noscript>The charts need JavaScript.</noscript>
+<noscript>The results need JavaScript.</noscript>
 </div>
 <script defer src="benchmarks.js"></script>
 

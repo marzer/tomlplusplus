@@ -574,8 +574,10 @@ jobs:
         runs-on: ubuntu-latest
 
         permissions:
-            actions: write
             contents: write
+
+        outputs:
+            created: ${{ steps.release.outputs.created }}
 
         defaults:
             run:
@@ -587,6 +589,7 @@ jobs:
                   ref: ${{ needs.generated.outputs.sha }}
 
             - name: Create release from VERSION.txt
+              id: release
               env:
                   GH_TOKEN: ${{ github.token }}
                   TARGET_SHA: ${{ needs.generated.outputs.sha }}
@@ -612,5 +615,18 @@ jobs:
                     --generate-notes \
                     --notes "$notes"
 
-                  gh workflow run benchmarks.yaml --repo "$GITHUB_REPOSITORY" --ref "$tag" \
-                    || echo "::warning::could not start the benchmarks of $tag"
+                  echo "created=true" >> "$GITHUB_OUTPUT"
+
+    benchmarks:
+        needs:
+            - generated
+            - release
+
+        if: needs.release.outputs.created
+
+        permissions:
+            contents: write
+
+        uses: ./.github/workflows/benchmarks.yaml
+        with:
+            ref: ${{ needs.generated.outputs.sha }}

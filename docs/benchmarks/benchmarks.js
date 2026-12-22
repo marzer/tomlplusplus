@@ -171,6 +171,7 @@
 		const response = await fetch(root.dataset.src);
 		if (!response.ok) throw new Error(`HTTP status ${response.status}`);
 		const data = await response.json();
+		data.documents.sort((a, b) => a.group.localeCompare(b.group)); // large before small
 
 		const view = { operation: "parse", group: data.documents[0].group, doc: null };
 		const results = element("div", "");
