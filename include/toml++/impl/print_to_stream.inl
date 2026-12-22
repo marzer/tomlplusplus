@@ -22,8 +22,7 @@ TOML_DISABLE_WARNINGS;
 #include <ostream>
 #if TOML_FLOAT_CHARCONV
 #include <charconv>
-#endif
-#if !TOML_FLOAT_CHARCONV
+#else
 #include <cstdio>
 #include <cstdlib>
 #endif
@@ -440,11 +439,10 @@ TOML_ANON_NAMESPACE_START
 			if (!relaxed_precision)
 				return write_shortest_double(out, buf + N, val, point_before_exponent);
 		}
-#endif
-
-#if !TOML_FLOAT_CHARCONV
+#else
 		[[maybe_unused]] const impl::default_fenv fenv;
 #endif
+
 		auto decimal = shortest_digits(val);
 		if (relaxed_precision && decimal.count > static_cast<size_t>(relaxed_digits))
 			decimal = rounded_digits(val, relaxed_digits - 1);

@@ -124,17 +124,23 @@ merge them the same way.
 `fuzzing/` with `fuzzing/build.sh`. OSS-Fuzz takes `build.sh` from `master`, so a change to it only takes effect after
 merge.
 
-There are three fuzzers:
+The fuzzers are:
 
 - `toml_fuzzer` parses its input from a string and from two kinds of stream, and checks that all three give the same
   result. It then prints each document that parses, and checks that the printed text parses to an equal table.
-- `toml_no_exceptions_fuzzer` is the same code, built without exceptions and with assertions and unreleased TOML
-  features on. It needs toml++ to be header-only.
 - `toml_float_fuzzer` checks the exact text that floats print as: the shortest digits that read back as the same value,
   in the layout the formatters use.
+- `toml_at_path_fuzzer` builds a `toml::path` from its input and looks it up in a document.
+- `toml_parse_sources_fuzzer` parses with a source path, from files, and from streams that fail part-way.
+- `toml_node_api_fuzzer` builds tables and arrays, then modifies, compares and prints them.
 
-The input to the first two is a TOML document and nothing else, so a crash file is the document that failed. They skip
-documents over 4 KiB, because a document's printed size can grow with the square of its size.
+`toml_no_exceptions_fuzzer` and `toml_parse_sources_no_exceptions_fuzzer` are the same code as `toml_fuzzer` and
+`toml_parse_sources_fuzzer`, built without exceptions and with assertions and unreleased TOML features on. They need
+toml++ to be header-only.
+
+The input to `toml_fuzzer` and `toml_no_exceptions_fuzzer` is a TOML document and nothing else, so a crash file is the
+document that failed. They skip documents over 4 KiB, because a document's printed size can grow with the square of its
+size.
 
 To run one locally with Clang and libFuzzer:
 

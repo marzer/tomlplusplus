@@ -3051,21 +3051,17 @@ TOML_IMPL_NAMESPACE_START
 			return { date_part, time_part, offset };
 		}
 
-		// The three functions below are force-inlined to keep the call depth per level of nesting low; deep call
-		// chains defeat return prediction. Each has exactly one call site, so nothing is duplicated. If one gains
-		// another call site, its whole body is copied there: drop TOML_ALWAYS_INLINE or re-measure size first.
+		// these three are force-inlined to keep the call depth per level of nesting low
+		// each has one call site, and a second would duplicate its body
 
-		// one call site: parse_value_known_prefixes()
 		TOML_NODISCARD
 		TOML_ALWAYS_INLINE
 		node_ptr parse_array();
 
-		// one call site: parse_value_known_prefixes()
 		TOML_NODISCARD
 		TOML_ALWAYS_INLINE
 		node_ptr parse_inline_table();
 
-		// one call site: parse_value()
 		TOML_NODISCARD
 		TOML_ALWAYS_INLINE
 		node_ptr parse_value_known_prefixes()
@@ -3180,10 +3176,10 @@ TOML_IMPL_NAMESPACE_START
 			else
 				return false;
 
-			// what an ASCII character means to the scan: traits it always adds, whether it ends the value, and whether
-			// it needs the positional checks below; one load instead of a compare chain per character
+			// the traits each ascii character adds, plus two flags for the scan loop
 			static constexpr unsigned ends_value_bit = 1u << 16;
 			static constexpr unsigned positional_bit = 1u << 17;
+			static constexpr unsigned traits_mask	 = ends_value_bit - 1u;
 			struct ascii_classes
 			{
 				unsigned of[128] = {};
@@ -3200,8 +3196,9 @@ TOML_IMPL_NAMESPACE_START
 					of[U'-']			= has_minus;
 					of[U'.']			= has_dot;
 					of[U':']			= has_colon;
-					for (const char32_t c : { U'\t', U' ', U'\n', U'\v', U'\f', U'\r', U']', U'}', U',', U'#' })
-						of[c] = ends_value_bit;
+					for (char32_t c = 0; c < 128u; c++)
+						if (is_value_terminator(c))
+							of[c] = ends_value_bit;
 				}
 			};
 			static constexpr ascii_classes classes{};
@@ -3228,7 +3225,7 @@ TOML_IMPL_NAMESPACE_START
 					char_count += c != U'_'; // digit separators are not kept
 
 					const auto cls = c < 128u ? classes.of[c] : 0u;
-					traits |= cls & 0xFFFFu;
+					traits |= cls & traits_mask;
 					if (!(cls & positional_bit))
 						return;
 					const auto has = [&](unsigned t) noexcept { return (traits & t) != 0u; };
@@ -3720,22 +3717,22 @@ TOML_IMPL_NAMESPACE_START
 			if (i >= text.length() || i >= max_value_scan_length || !is_value_terminator(at(i)))
 				return {};
 
-			char chars[max_value_length];
-			const size_t chars_length = i - int_begin;
-			std::memcpy(chars, text.data() + int_begin, chars_length);
-
+			const auto magnitude = text.substr(int_begin, i - int_begin);
 			node_ptr val;
 			if (is_float)
 			{
+				char chars[max_value_length];
+				std::memcpy(chars, magnitude.data(), magnitude.length());
+
 				double result = {};
-				if (!chars_to_double(chars, chars_length, result))
+				if (!chars_to_double(chars, magnitude.length(), result))
 					return {};
 				val.reset(new value{ result * (negative ? -1 : 1) });
 			}
 			else
 			{
 				int64_t result = {};
-				if (!digits_to_int64<10>(std::string_view{ chars, chars_length }, negative, result))
+				if (!digits_to_int64<10>(magnitude, negative, result))
 					return {};
 				val.reset(new value{ result });
 			}

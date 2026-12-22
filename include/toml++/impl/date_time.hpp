@@ -12,45 +12,6 @@
 #if TOML_ENABLE_CHRONO
 TOML_IMPL_NAMESPACE_START
 {
-	template <typename ToDuration, typename FromDuration>
-	TOML_NODISCARD
-	constexpr optional<ToDuration> duration_cast_checked(FromDuration value) noexcept
-	{
-		using to_rep = typename ToDuration::rep;
-		static_assert(std::is_integral_v<typename FromDuration::rep>);
-
-		if constexpr (!std::is_integral_v<to_rep>)
-			return std::chrono::duration_cast<ToDuration>(value);
-		else
-		{
-			using ratio		 = std::ratio_divide<typename FromDuration::period, typename ToDuration::period>;
-			using to_limits	 = std::numeric_limits<to_rep>;
-			using max_limits = std::numeric_limits<std::intmax_t>;
-			static_assert(ratio::num <= (max_limits::max)() / ratio::den,
-						  "the periods of the two durations are too far apart to convert between");
-
-			// the result is count * num / den, worked out in intmax_t without overflowing it
-			constexpr bool wide = sizeof(to_rep) >= sizeof(std::intmax_t);
-			constexpr std::intmax_t highest =
-				wide ? (max_limits::max)() : static_cast<std::intmax_t>((to_limits::max)());
-			constexpr std::intmax_t lowest = !to_limits::is_signed ? std::intmax_t{}
-										   : wide				   ? (max_limits::lowest)()
-																   : static_cast<std::intmax_t>((to_limits::lowest)());
-
-			const auto count = static_cast<std::intmax_t>(value.count());
-			const auto whole = count / ratio::den;
-			if (whole > highest / ratio::num || whole < lowest / ratio::num)
-				return {};
-
-			const auto scaled	 = whole * ratio::num;
-			const auto remainder = (count % ratio::den) * ratio::num / ratio::den;
-			if ((remainder > 0 && remainder > highest - scaled) || (remainder < 0 && remainder < lowest - scaled))
-				return {};
-
-			return ToDuration{ static_cast<to_rep>(scaled + remainder) };
-		}
-	}
-
 	TOML_CONST_GETTER
 	constexpr auto time_of_day(uint8_t hour, uint8_t minute, uint8_t second, uint32_t nanosecond) noexcept
 	{
@@ -434,9 +395,15 @@ TOML_NAMESPACE_START
 		TOML_PURE_GETTER
 		constexpr optional<std::chrono::hh_mm_ss<Duration>> to_chrono() const noexcept
 		{
-			if (auto value = impl::duration_cast_checked<Duration>(impl::time_of_day(hour, minute, second, nanosecond)))
-				return std::chrono::hh_mm_ss<Duration>{ *value };
-			return {};
+			const auto time_value = impl::time_of_day(hour, minute, second, nanosecond);
+			if constexpr (!std::is_integral_v<typename Duration::rep>)
+				return std::chrono::hh_mm_ss<Duration>{ std::chrono::duration_cast<Duration>(time_value) };
+			else
+			{
+				if (const auto result = impl::local_time_cast_checked<Duration>(std::chrono::days{}, time_value))
+					return std::chrono::hh_mm_ss<Duration>{ *result };
+				return {};
+			}
 		}
 #endif
 

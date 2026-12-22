@@ -1340,6 +1340,25 @@ TOML_NAMESPACE_START
 
 	template <typename T>
 	TOML_NODISCARD
+	inline optional<T> node::value_if_exact_type() const noexcept(impl::value_retrieval_is_nothrow<T>)
+	{
+		using namespace impl;
+
+		if (type() != node_type_of<T>)
+			return {};
+
+#if TOML_ENABLE_CHRONO
+		if constexpr (is_chrono_local_time<T>::value)
+			return to_chrono_local_time<T>(*ref_cast<date_time>(*this));
+		else if constexpr (is_chrono_hh_mm_ss<T>::value)
+			return ref_cast<time>(*this)->template to_chrono<typename is_chrono_hh_mm_ss<T>::duration_type>();
+		else
+#endif
+			return { this->get_value_exact<T>() };
+	}
+
+	template <typename T>
+	TOML_NODISCARD
 	inline optional<T> node::value_exact() const noexcept(impl::value_retrieval_is_nothrow<T>)
 	{
 		using namespace impl;
@@ -1353,21 +1372,7 @@ TOML_NAMESPACE_START
 
 		// prevent additional compiler error spam when the static_assert fails by gating behind if constexpr
 		if constexpr ((is_native<T> || can_represent_native<T>) && !is_cvref<T>)
-		{
-			if (type() != node_type_of<T>)
-				return {};
-
-#if TOML_ENABLE_CHRONO
-			if constexpr (is_chrono_local_time<T>::value)
-				return to_chrono_local_time<T>(*ref_cast<date_time>(*this));
-			else if constexpr (is_chrono_hh_mm_ss<T>::value)
-				return ref_cast<time>(*this)->template to_chrono<typename is_chrono_hh_mm_ss<T>::duration_type>();
-			else
-				return { this->get_value_exact<T>() };
-#else
-			return { this->get_value_exact<T>() };
-#endif
-		}
+			return value_if_exact_type<T>();
 	}
 
 	template <typename T>
@@ -1385,21 +1390,7 @@ TOML_NAMESPACE_START
 		// when asking for strings, dates, times and date_times there's no 'fuzzy' conversion
 		// semantics to be mindful of so the exact retrieval is enough.
 		if constexpr (is_natively_one_of<T, std::string, time, date, date_time>)
-		{
-			if (type() != node_type_of<T>)
-				return {};
-
-#if TOML_ENABLE_CHRONO
-			if constexpr (is_chrono_local_time<T>::value)
-				return to_chrono_local_time<T>(*ref_cast<date_time>(*this));
-			else if constexpr (is_chrono_hh_mm_ss<T>::value)
-				return ref_cast<time>(*this)->template to_chrono<typename is_chrono_hh_mm_ss<T>::duration_type>();
-			else
-				return { this->get_value_exact<T>() };
-#else
-			return { this->get_value_exact<T>() };
-#endif
-		}
+			return value_if_exact_type<T>();
 
 		// everything else requires a bit of logicking.
 		else

@@ -4,18 +4,19 @@
 
 **Fixes**
 
-- Fixed equality failing to compile for converted value types
-- Fixed the `unicode_allowed` flag being ignored in multi-line YAML strings (#333) (@wissaaamm)
-- Fixed buffer overflow when formatting with a long indent (@aizu-m)
+- Fixed equality failing to compile for converted value types (#345) (@sevenv1)
+- Fixed `allow_unicode_strings` being ignored in multi-line YAML strings (#333) (@wissaaamm)
+- Fixed buffer overflow when formatting with a long indent (#343) (@aizu-m)
 - Fixed misleading error after a key-value pair in an inline table
 - Fixed transition to TOML v1.1.0 being unconditional (#344)
 - Fixed overflow when converting the earliest `local_time` values (#339) (@yxshee)
 - Fixed wrong values when converting `date_time` to coarse durations (#339) (@yxshee)
 - Fixed compile error when using unsigned `local_time` durations (#339) (@yxshee)
+- Fixed `CMAKE_EXPORT_COMPILE_COMMANDS=OFF` being ignored
 
 **Changes**
 
-- Faster JSON formatting of ASCII keys and strings (@wissaaamm)
+- Faster JSON formatting of ASCII keys and strings (#342) (@wissaaamm)
 - Faster parsing of deeply nested values (#336) (@BraindeadDogge)
 - Faster parsing speed: no second pass over the parsed document (#340) (@BraindeadDogge)
 - Faster parsing of numbers, dates and times (#341) (@BraindeadDogge)

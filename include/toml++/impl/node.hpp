@@ -37,6 +37,10 @@ TOML_NAMESPACE_START
 		TOML_NODISCARD
 		decltype(auto) get_value_exact() const noexcept(impl::value_retrieval_is_nothrow<T>);
 
+		template <typename T>
+		TOML_NODISCARD
+		optional<T> value_if_exact_type() const noexcept(impl::value_retrieval_is_nothrow<T>);
+
 		template <typename T, typename N>
 		using ref_type_ = std::conditional_t<													//
 			std::is_reference_v<T>,																//

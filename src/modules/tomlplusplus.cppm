@@ -1,5 +1,5 @@
 /**
- * @file tomlpp.cppm
+ * @file tomlplusplus.cppm
  * @brief File containing the module declaration for toml++.
  */
 

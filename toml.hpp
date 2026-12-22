@@ -1360,7 +1360,7 @@ TOML_ENABLE_WARNINGS;
 
 #if TOML_MAKE_VERSION(TOML_LANG_MAJOR, TOML_LANG_MINOR, TOML_LANG_PATCH) != TOML_MAKE_VERSION(1, 0, 0)			\
 	&& TOML_MAKE_VERSION(TOML_LANG_MAJOR, TOML_LANG_MINOR, TOML_LANG_PATCH) != TOML_MAKE_VERSION(1, 1, 0)
-	#error TOML_LANG_MAJOR, TOML_LANG_MINOR and TOML_LANG_PATCH must select TOML 1.0.0 or 1.1.0.
+#error TOML_LANG_MAJOR, TOML_LANG_MINOR and TOML_LANG_PATCH must select TOML 1.0.0 or 1.1.0.
 #endif
 
 #define	TOML_LIB_SINGLE_HEADER 1
@@ -3117,45 +3117,6 @@ TOML_PUSH_WARNINGS;
 #if TOML_ENABLE_CHRONO
 TOML_IMPL_NAMESPACE_START
 {
-	template <typename ToDuration, typename FromDuration>
-	TOML_NODISCARD
-	constexpr optional<ToDuration> duration_cast_checked(FromDuration value) noexcept
-	{
-		using to_rep = typename ToDuration::rep;
-		static_assert(std::is_integral_v<typename FromDuration::rep>);
-
-		if constexpr (!std::is_integral_v<to_rep>)
-			return std::chrono::duration_cast<ToDuration>(value);
-		else
-		{
-			using ratio		 = std::ratio_divide<typename FromDuration::period, typename ToDuration::period>;
-			using to_limits	 = std::numeric_limits<to_rep>;
-			using max_limits = std::numeric_limits<std::intmax_t>;
-			static_assert(ratio::num <= (max_limits::max)() / ratio::den,
-						  "the periods of the two durations are too far apart to convert between");
-
-			// the result is count * num / den, worked out in intmax_t without overflowing it
-			constexpr bool wide = sizeof(to_rep) >= sizeof(std::intmax_t);
-			constexpr std::intmax_t highest =
-				wide ? (max_limits::max)() : static_cast<std::intmax_t>((to_limits::max)());
-			constexpr std::intmax_t lowest = !to_limits::is_signed ? std::intmax_t{}
-										   : wide				   ? (max_limits::lowest)()
-																   : static_cast<std::intmax_t>((to_limits::lowest)());
-
-			const auto count = static_cast<std::intmax_t>(value.count());
-			const auto whole = count / ratio::den;
-			if (whole > highest / ratio::num || whole < lowest / ratio::num)
-				return {};
-
-			const auto scaled	 = whole * ratio::num;
-			const auto remainder = (count % ratio::den) * ratio::num / ratio::den;
-			if ((remainder > 0 && remainder > highest - scaled) || (remainder < 0 && remainder < lowest - scaled))
-				return {};
-
-			return ToDuration{ static_cast<to_rep>(scaled + remainder) };
-		}
-	}
-
 	TOML_CONST_GETTER
 	constexpr auto time_of_day(uint8_t hour, uint8_t minute, uint8_t second, uint32_t nanosecond) noexcept
 	{
@@ -3484,9 +3445,15 @@ TOML_NAMESPACE_START
 		TOML_PURE_GETTER
 		constexpr optional<std::chrono::hh_mm_ss<Duration>> to_chrono() const noexcept
 		{
-			if (auto value = impl::duration_cast_checked<Duration>(impl::time_of_day(hour, minute, second, nanosecond)))
-				return std::chrono::hh_mm_ss<Duration>{ *value };
-			return {};
+			const auto time_value = impl::time_of_day(hour, minute, second, nanosecond);
+			if constexpr (!std::is_integral_v<typename Duration::rep>)
+				return std::chrono::hh_mm_ss<Duration>{ std::chrono::duration_cast<Duration>(time_value) };
+			else
+			{
+				if (const auto result = impl::local_time_cast_checked<Duration>(std::chrono::days{}, time_value))
+					return std::chrono::hh_mm_ss<Duration>{ *result };
+				return {};
+			}
 		}
 #endif
 
@@ -4441,6 +4408,10 @@ TOML_NAMESPACE_START
 		template <typename T>
 		TOML_NODISCARD
 		decltype(auto) get_value_exact() const noexcept(impl::value_retrieval_is_nothrow<T>);
+
+		template <typename T>
+		TOML_NODISCARD
+		optional<T> value_if_exact_type() const noexcept(impl::value_retrieval_is_nothrow<T>);
 
 		template <typename T, typename N>
 		using ref_type_ = std::conditional_t<													//
@@ -6596,6 +6567,25 @@ TOML_NAMESPACE_START
 
 	template <typename T>
 	TOML_NODISCARD
+	inline optional<T> node::value_if_exact_type() const noexcept(impl::value_retrieval_is_nothrow<T>)
+	{
+		using namespace impl;
+
+		if (type() != node_type_of<T>)
+			return {};
+
+#if TOML_ENABLE_CHRONO
+		if constexpr (is_chrono_local_time<T>::value)
+			return to_chrono_local_time<T>(*ref_cast<date_time>(*this));
+		else if constexpr (is_chrono_hh_mm_ss<T>::value)
+			return ref_cast<time>(*this)->template to_chrono<typename is_chrono_hh_mm_ss<T>::duration_type>();
+		else
+#endif
+			return { this->get_value_exact<T>() };
+	}
+
+	template <typename T>
+	TOML_NODISCARD
 	inline optional<T> node::value_exact() const noexcept(impl::value_retrieval_is_nothrow<T>)
 	{
 		using namespace impl;
@@ -6609,21 +6599,7 @@ TOML_NAMESPACE_START
 
 		// prevent additional compiler error spam when the static_assert fails by gating behind if constexpr
 		if constexpr ((is_native<T> || can_represent_native<T>) && !is_cvref<T>)
-		{
-			if (type() != node_type_of<T>)
-				return {};
-
-#if TOML_ENABLE_CHRONO
-			if constexpr (is_chrono_local_time<T>::value)
-				return to_chrono_local_time<T>(*ref_cast<date_time>(*this));
-			else if constexpr (is_chrono_hh_mm_ss<T>::value)
-				return ref_cast<time>(*this)->template to_chrono<typename is_chrono_hh_mm_ss<T>::duration_type>();
-			else
-				return { this->get_value_exact<T>() };
-#else
-			return { this->get_value_exact<T>() };
-#endif
-		}
+			return value_if_exact_type<T>();
 	}
 
 	template <typename T>
@@ -6641,21 +6617,7 @@ TOML_NAMESPACE_START
 		// when asking for strings, dates, times and date_times there's no 'fuzzy' conversion
 		// semantics to be mindful of so the exact retrieval is enough.
 		if constexpr (is_natively_one_of<T, std::string, time, date, date_time>)
-		{
-			if (type() != node_type_of<T>)
-				return {};
-
-#if TOML_ENABLE_CHRONO
-			if constexpr (is_chrono_local_time<T>::value)
-				return to_chrono_local_time<T>(*ref_cast<date_time>(*this));
-			else if constexpr (is_chrono_hh_mm_ss<T>::value)
-				return ref_cast<time>(*this)->template to_chrono<typename is_chrono_hh_mm_ss<T>::duration_type>();
-			else
-				return { this->get_value_exact<T>() };
-#else
-			return { this->get_value_exact<T>() };
-#endif
-		}
+			return value_if_exact_type<T>();
 
 		// everything else requires a bit of logicking.
 		else
@@ -11076,8 +11038,7 @@ TOML_DISABLE_WARNINGS;
 #include <ostream>
 #if TOML_FLOAT_CHARCONV
 #include <charconv>
-#endif
-#if !TOML_FLOAT_CHARCONV
+#else
 #include <cstdio>
 #include <cstdlib>
 #endif
@@ -11503,11 +11464,10 @@ TOML_ANON_NAMESPACE_START
 			if (!relaxed_precision)
 				return write_shortest_double(out, buf + N, val, point_before_exponent);
 		}
-#endif
-
-#if !TOML_FLOAT_CHARCONV
+#else
 		[[maybe_unused]] const impl::default_fenv fenv;
 #endif
+
 		auto decimal = shortest_digits(val);
 		if (relaxed_precision && decimal.count > static_cast<size_t>(relaxed_digits))
 			decimal = rounded_digits(val, relaxed_digits - 1);
@@ -16377,21 +16337,17 @@ TOML_IMPL_NAMESPACE_START
 			return { date_part, time_part, offset };
 		}
 
-		// The three functions below are force-inlined to keep the call depth per level of nesting low; deep call
-		// chains defeat return prediction. Each has exactly one call site, so nothing is duplicated. If one gains
-		// another call site, its whole body is copied there: drop TOML_ALWAYS_INLINE or re-measure size first.
+		// these three are force-inlined to keep the call depth per level of nesting low
+		// each has one call site, and a second would duplicate its body
 
-		// one call site: parse_value_known_prefixes()
 		TOML_NODISCARD
 		TOML_ALWAYS_INLINE
 		node_ptr parse_array();
 
-		// one call site: parse_value_known_prefixes()
 		TOML_NODISCARD
 		TOML_ALWAYS_INLINE
 		node_ptr parse_inline_table();
 
-		// one call site: parse_value()
 		TOML_NODISCARD
 		TOML_ALWAYS_INLINE
 		node_ptr parse_value_known_prefixes()
@@ -16505,10 +16461,10 @@ TOML_IMPL_NAMESPACE_START
 			else
 				return false;
 
-			// what an ASCII character means to the scan: traits it always adds, whether it ends the value, and whether
-			// it needs the positional checks below; one load instead of a compare chain per character
+			// the traits each ascii character adds, plus two flags for the scan loop
 			static constexpr unsigned ends_value_bit = 1u << 16;
 			static constexpr unsigned positional_bit = 1u << 17;
+			static constexpr unsigned traits_mask	 = ends_value_bit - 1u;
 			struct ascii_classes
 			{
 				unsigned of[128] = {};
@@ -16525,8 +16481,9 @@ TOML_IMPL_NAMESPACE_START
 					of[U'-']			= has_minus;
 					of[U'.']			= has_dot;
 					of[U':']			= has_colon;
-					for (const char32_t c : { U'\t', U' ', U'\n', U'\v', U'\f', U'\r', U']', U'}', U',', U'#' })
-						of[c] = ends_value_bit;
+					for (char32_t c = 0; c < 128u; c++)
+						if (is_value_terminator(c))
+							of[c] = ends_value_bit;
 				}
 			};
 			static constexpr ascii_classes classes{};
@@ -16553,7 +16510,7 @@ TOML_IMPL_NAMESPACE_START
 					char_count += c != U'_'; // digit separators are not kept
 
 					const auto cls = c < 128u ? classes.of[c] : 0u;
-					traits |= cls & 0xFFFFu;
+					traits |= cls & traits_mask;
 					if (!(cls & positional_bit))
 						return;
 					const auto has = [&](unsigned t) noexcept { return (traits & t) != 0u; };
@@ -17045,22 +17002,22 @@ TOML_IMPL_NAMESPACE_START
 			if (i >= text.length() || i >= max_value_scan_length || !is_value_terminator(at(i)))
 				return {};
 
-			char chars[max_value_length];
-			const size_t chars_length = i - int_begin;
-			std::memcpy(chars, text.data() + int_begin, chars_length);
-
+			const auto magnitude = text.substr(int_begin, i - int_begin);
 			node_ptr val;
 			if (is_float)
 			{
+				char chars[max_value_length];
+				std::memcpy(chars, magnitude.data(), magnitude.length());
+
 				double result = {};
-				if (!chars_to_double(chars, chars_length, result))
+				if (!chars_to_double(chars, magnitude.length(), result))
 					return {};
 				val.reset(new value{ result * (negative ? -1 : 1) });
 			}
 			else
 			{
 				int64_t result = {};
-				if (!digits_to_int64<10>(std::string_view{ chars, chars_length }, negative, result))
+				if (!digits_to_int64<10>(magnitude, negative, result))
 					return {};
 				val.reset(new value{ result });
 			}

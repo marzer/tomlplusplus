@@ -246,8 +246,9 @@ At any given time the library aims to support whatever the [most recently-releas
 support for a number of unreleased features from the [TOML master] and some sane cherry-picks from the
 [TOML issues list] where the discussion strongly indicates inclusion in a near-future release.
 
-The library advertises the most recent numbered language version it fully supports via the preprocessor
-defines `TOML_LANG_MAJOR`, `TOML_LANG_MINOR` and `TOML_LANG_PATCH`.
+The preprocessor defines `TOML_LANG_MAJOR`, `TOML_LANG_MINOR` and `TOML_LANG_PATCH` hold the language version the
+parser accepts. They default to the most recent one the library fully supports. Define `TOML_LANG_MINOR` as `0` for
+TOML v1.0.0.
 
 ### **Unreleased language features:**
 
@@ -300,6 +301,7 @@ UTF-8 decoding is performed using a state machine based on Bjoern Hoehrmann's '[
 
 - **[@a-is](https://github.com/a-is)** - Fixed a bug
 - **[@ac1982](https://github.com/ac1982)** - Fixed shared-library parse error visibility
+- **[@aizu-m](https://github.com/aizu-m)** - Fixed a buffer overflow in the formatters
 - **[@aouxwoux](https://github.com/aouxwoux)** - Fixed out-of-bounds read in `path::subpath`
 - **[@beastle9end](https://github.com/beastle9end)** - Made `<Windows.h>` include bypass
 - **[@bjadamson](https://github.com/bjadamson)** - Reported some bugs and helped design a new feature
@@ -329,6 +331,7 @@ UTF-8 decoding is performed using a state machine based on Bjoern Hoehrmann's '[
 - **[@Ryan-rsm-McKenzie](https://github.com/Ryan-rsm-McKenzie)** - Add natvis file to cmake install script
 - **[@SAY-5](https://github.com/SAY-5)** - Fixed a parser bug
 - **[@Scrumplex](https://github.com/Scrumplex)** - Tweaked the build scripts
+- **[@sevenv1](https://github.com/sevenv1)** - Fixed equality comparisons with converted value types
 - **[@shdnx](https://github.com/shdnx)** - Fixed a bug on GCC 8.2.0 and some meson config issues
 - **[@ShereeMorphett](https://github.com/ShereeMorphett)** - Fixed `reinterpret_cast` usage
 - **[@sneves](https://github.com/sneves)** - Helped fix a number of parser bugs
@@ -339,7 +342,9 @@ UTF-8 decoding is performed using a state machine based on Bjoern Hoehrmann's '[
 - **[@traversaro](https://github.com/traversaro)** - Added vcpkg support and reported a bunch of bugs
 - **[@tyler92](https://github.com/tyler92)** - Fixed stack overflow that occurred during fuzzing tests
 - **[@whiterabbit963](https://github.com/whiterabbit963)** - Fixed a bug with `value_or` conversions
+- **[@wissaaamm](https://github.com/wissaaamm)** - Fixed a YAML formatter bug and sped up JSON formatting
 - **[@ximion](https://github.com/ximion)** - Added support for installation with meson
+- **[@yxshee](https://github.com/yxshee)** - Fixed a number of `std::chrono` conversion bugs
 - **[Grigory Gulyuk](https://github.com/BraindeadDogge)** - Sped up parsing of deeply nested values
 
 <br>
