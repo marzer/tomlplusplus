@@ -1,0 +1,94 @@
+name: benchmarks
+
+on:
+    push:
+        branches:
+            - master
+        paths:
+            - "benchmarks/**"
+            - ".github/workflows/benchmarks.yaml"
+    # monthly, because the other libraries have new releases too
+    schedule:
+        - cron: "23 4 1 * *"
+    # ci.yaml dispatches this for each release, because a release made with GITHUB_TOKEN doesn't trigger workflows
+    workflow_dispatch:
+
+permissions:
+    contents: read
+
+concurrency:
+    group: ${{ github.workflow }}-${{ github.ref }}
+    cancel-in-progress: false
+
+jobs:
+    # runs third-party code, so it gets no write permission
+    compare:
+        runs-on: ubuntu-latest
+
+        defaults:
+            run:
+                shell: bash
+
+        # tomlc17 is much slower when built with gcc, and the other c++ libraries hardly change
+        env:
+            CC: clang
+            CXX: clang++
+
+        steps:
+            - uses: actions/checkout@v7
+              with:
+                  fetch-depth: 0
+                  persist-credentials: false
+
+            - uses: actions/setup-node@v7
+              with:
+                  node-version: "lts/*"
+
+            - uses: actions/setup-python@v7
+              with:
+                  python-version: "3.x"
+
+            - name: Compare
+              run: python3 benchmarks/compare/compare.py --seconds 0.5 --json benchmarks.json | tee "$GITHUB_STEP_SUMMARY"
+
+            - uses: actions/upload-artifact@v7
+              with:
+                  name: benchmarks
+                  path: benchmarks.json
+
+    publish:
+        needs: compare
+
+        if: github.ref == 'refs/heads/master' || github.ref_type == 'tag'
+
+        runs-on: ubuntu-latest
+
+        permissions:
+            contents: write
+
+        steps:
+            - uses: actions/checkout@v7
+
+            - name: Switch to the ci-metadata branch
+              run: |
+                  if git ls-remote --exit-code --heads origin ci-metadata; then
+                    git fetch --depth=1 origin ci-metadata
+                    git switch --force-create ci-metadata FETCH_HEAD
+                  else
+                    git switch --orphan ci-metadata
+                  fi
+
+            # outside the repository, so that the artifact can't replace files in .git
+            - uses: actions/download-artifact@v8
+              with:
+                  name: benchmarks
+                  path: ${{ runner.temp }}/results
+
+            - name: Commit the results
+              run: |
+                  cp "$RUNNER_TEMP/results/benchmarks.json" .
+                  git config user.name 'github-actions[bot]'
+                  git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+                  git add benchmarks.json
+                  git commit -m "Benchmarks of $GITHUB_REF_NAME (${GITHUB_SHA:0:8})"
+                  git push origin ci-metadata

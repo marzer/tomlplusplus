@@ -283,8 +283,9 @@ TOML_NAMESPACE_START // abi namespace
 
 	/// \brief Metadata associated with TOML values.
 	///
-	/// \note	The three integer formats are mutually exclusive, and #format_as_hexadecimal has the bits of the
-	///			other two. To test for one, mask the flags with #format_as_hexadecimal and compare with `==`.
+	/// \note	The three integer formats are mutually exclusive, and #toml::value_flags::format_as_hexadecimal has the
+	///			bits of the other two. To test for one, mask the flags with #toml::value_flags::format_as_hexadecimal
+	///			and compare with `==`.
 	enum class TOML_OPEN_FLAGS_ENUM value_flags : uint16_t // being an "OPEN" flags enum is not an error
 	{
 		/// \brief None.
@@ -336,13 +337,13 @@ TOML_NAMESPACE_START // abi namespace
 		/// in YAML.
 		allow_unicode_strings = (1ull << 5),
 
-		/// \brief Allow integers with #value_flags::format_as_binary to be emitted as binary.
+		/// \brief Allow integers with #toml::value_flags::format_as_binary to be emitted as binary.
 		allow_binary_integers = (1ull << 6),
 
-		/// \brief Allow integers with #value_flags::format_as_octal to be emitted as octal.
+		/// \brief Allow integers with #toml::value_flags::format_as_octal to be emitted as octal.
 		allow_octal_integers = (1ull << 7),
 
-		/// \brief Allow integers with #value_flags::format_as_hexadecimal to be emitted as hexadecimal.
+		/// \brief Allow integers with #toml::value_flags::format_as_hexadecimal to be emitted as hexadecimal.
 		allow_hexadecimal_integers = (1ull << 8),
 
 		/// \brief Apply indentation to tables nested within other tables/arrays.

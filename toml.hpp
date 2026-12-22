@@ -2928,14 +2928,6 @@ TOML_IMPL_NAMESPACE_START
 	void TOML_CALLCONV print_to_stream(std::ostream&, const value<date_time>&);
 
 #endif
-
-	template <typename T, typename U>
-	inline void print_to_stream_bookended(std::ostream & stream, const T& val, const U& bookend)
-	{
-		print_to_stream(stream, bookend);
-		print_to_stream(stream, val);
-		print_to_stream(stream, bookend);
-	}
 }
 TOML_IMPL_NAMESPACE_END;
 
@@ -10374,7 +10366,7 @@ TOML_IMPL_NAMESPACE_START
 #endif
 		const formatter_constants* constants_;
 		formatter_config config_;
-		size_t indent_columns_;
+		formatter_buffer* buffer_; // set for the duration of print()
 		format_flags int_format_mask_;
 		std::ostream* stream_; //
 		int indent_;		   // these are set in attach()
@@ -10469,7 +10461,7 @@ TOML_IMPL_NAMESPACE_START
 		TOML_PURE_INLINE_GETTER
 		size_t indent_columns() const noexcept
 		{
-			return indent_columns_;
+			return config_.indent.length();
 		}
 
 		TOML_PURE_INLINE_GETTER
@@ -11056,55 +11048,62 @@ TOML_PUSH_WARNINGS;
 
 TOML_ANON_NAMESPACE_START
 {
+	// zero for decimal
+	TOML_CONST_GETTER
+	TOML_INTERNAL_LINKAGE
+	unsigned bits_per_digit(value_flags format) noexcept
+	{
+		static constexpr auto format_mask =
+			value_flags::format_as_binary | value_flags::format_as_octal | value_flags::format_as_hexadecimal;
+
+		switch (format & format_mask)
+		{
+			case value_flags::format_as_binary: return 1u;
+			case value_flags::format_as_octal: return 3u;
+			case value_flags::format_as_hexadecimal: return 4u;
+			default: return 0u;
+		}
+	}
+
+	// writes the digits so that they stop at end, and returns where they start
+	TOML_NODISCARD
+	TOML_ATTR(nonnull)
+	TOML_INTERNAL_LINKAGE
+	char* write_digits(char* end, unsigned long long magnitude, unsigned digit_bits) noexcept
+	{
+		if (digit_bits)
+		{
+			const auto mask = (1ull << digit_bits) - 1u;
+			do
+			{
+				*--end = "0123456789ABCDEF"[magnitude & mask];
+				magnitude >>= digit_bits;
+			}
+			while (magnitude);
+			return end;
+		}
+
+		do
+		{
+			*--end = static_cast<char>('0' + (magnitude % 10u));
+			magnitude /= 10u;
+		}
+		while (magnitude);
+		return end;
+	}
+
 	template <typename T>
 	TOML_INTERNAL_LINKAGE
 	void print_wide_integer_to_stream(std::ostream & stream, T val, value_flags format, size_t min_digits)
 	{
-		static constexpr auto value_flags_mask =
-			value_flags::format_as_binary | value_flags::format_as_octal | value_flags::format_as_hexadecimal;
-		format &= value_flags_mask;
-
-		// zero for decimal
-		unsigned bits_per_digit = {};
-		if (val > T{})
-		{
-			switch (format)
-			{
-				case value_flags::format_as_binary: bits_per_digit = 1; break;
-				case value_flags::format_as_octal: bits_per_digit = 3; break;
-				case value_flags::format_as_hexadecimal: bits_per_digit = 4; break;
-				default: break;
-			}
-		}
-
-		using unsigned_type = std::make_unsigned_t<T>;
-		auto magnitude		= static_cast<unsigned_type>(val);
+		auto magnitude = static_cast<unsigned long long>(val);
 		if (val < T{})
-			magnitude = static_cast<unsigned_type>(unsigned_type{} - magnitude);
+			magnitude = 0u - magnitude;
 
 		static constexpr size_t max_padding = 16;
 		char buf[max_padding + (sizeof(T) * CHAR_BIT)];
-		char* const last = buf + sizeof(buf);
-		char* digits	 = last;
-		if (bits_per_digit)
-		{
-			const auto mask = static_cast<unsigned_type>((unsigned_type{ 1 } << bits_per_digit) - 1u);
-			do
-			{
-				*--digits = "0123456789ABCDEF"[magnitude & mask];
-				magnitude = static_cast<unsigned_type>(magnitude >> bits_per_digit);
-			}
-			while (magnitude);
-		}
-		else
-		{
-			do
-			{
-				*--digits = static_cast<char>('0' + (magnitude % 10u));
-				magnitude = static_cast<unsigned_type>(magnitude / 10u);
-			}
-			while (magnitude);
-		}
+		char* const last   = buf + sizeof(buf);
+		char* const digits = write_digits(last, magnitude, val > T{} ? bits_per_digit(format) : 0u);
 
 		const auto len = static_cast<size_t>(last - digits);
 		size_t padding = min_digits > len ? min_digits - len : 0u;
@@ -16337,17 +16336,20 @@ TOML_IMPL_NAMESPACE_START
 			return { date_part, time_part, offset };
 		}
 
-		// these three are force-inlined to keep the call depth per level of nesting low
-		// each has one call site, and a second would duplicate its body
+		// the three functions below are force-inlined because deep call chains defeat return prediction.
+		// before adding a second call site to one, drop TOML_ALWAYS_INLINE or measure the code size again
 
+		// one call site: parse_value_known_prefixes()
 		TOML_NODISCARD
 		TOML_ALWAYS_INLINE
 		node_ptr parse_array();
 
+		// one call site: parse_value_known_prefixes()
 		TOML_NODISCARD
 		TOML_ALWAYS_INLINE
 		node_ptr parse_inline_table();
 
+		// one call site: parse_value()
 		TOML_NODISCARD
 		TOML_ALWAYS_INLINE
 		node_ptr parse_value_known_prefixes()
@@ -17915,7 +17917,6 @@ TOML_POP_WARNINGS;
 
 TOML_DISABLE_WARNINGS;
 #include <ostream>
-#include <streambuf>
 TOML_ENABLE_WARNINGS;
 TOML_PUSH_WARNINGS;
 #ifdef _MSC_VER
@@ -17940,81 +17941,64 @@ TOML_IMPL_NAMESPACE_START
 	class formatter_buffer
 	{
 	  private:
-		class chunks final : public std::streambuf
-		{
-		  private:
-			std::ostream* target_;
-			char chars_[4096];
-
-		  protected:
-			int_type overflow(int_type ch) override
-			{
-				flush();
-				if (traits_type::eq_int_type(ch, traits_type::eof()))
-					return traits_type::not_eof(ch);
-				*pptr() = traits_type::to_char_type(ch);
-				pbump(1);
-				return ch;
-			}
-
-			std::streamsize xsputn(const char* str, std::streamsize len) override
-			{
-				if (len > epptr() - pptr())
-				{
-					flush();
-					if (len > epptr() - pptr())
-					{
-						target_->write(str, len);
-						return len;
-					}
-				}
-				traits_type::copy(pptr(), str, static_cast<size_t>(len));
-				pbump(static_cast<int>(len));
-				return len;
-			}
-
-		  public:
-			explicit chunks(std::ostream& target) //
-				: target_{ &target }
-			{
-				setp(chars_, chars_ + sizeof(chars_));
-			}
-
-			void flush()
-			{
-				const auto len = pptr() - pbase();
-				if (!len)
-					return;
-				setp(chars_, chars_ + sizeof(chars_));
-				target_->write(chars_, len);
-			}
-		};
-
 		formatter& formatter_;
-		std::ostream* target_;
-		chunks chunks_;
-		std::ostream stream_;
+		size_t length_ = {};
+		char chars_[4096];
+
+		void append(std::string_view str) noexcept
+		{
+			std::char_traits<char>::copy(chars_ + length_, str.data(), str.length());
+			length_ += str.length();
+		}
+
+		TOML_NEVER_INLINE
+		void flush_and_write(std::string_view str)
+		{
+			flush();
+			if (str.length() > sizeof(chars_))
+				formatter_.stream_->write(str.data(), static_cast<std::streamsize>(str.length()));
+			else
+				append(str);
+		}
 
 	  public:
-		explicit formatter_buffer(formatter& f) //
-			: formatter_{ f },
-			  target_{ f.stream_ },
-			  chunks_{ *f.stream_ },
-			  stream_{ &chunks_ }
+		TOML_NODISCARD_CTOR
+		explicit formatter_buffer(formatter& f) noexcept //
+			: formatter_{ f }
 		{
-			stream_.exceptions(std::ios::badbit);
-			formatter_.stream_ = &stream_;
+			formatter_.buffer_ = this;
 		}
 
 		~formatter_buffer() noexcept
 		{
-			formatter_.stream_ = target_;
+			formatter_.buffer_ = nullptr;
+		}
+
+		void write(char c)
+		{
+			if TOML_UNLIKELY(length_ == sizeof(chars_))
+				flush();
+			chars_[length_++] = c;
+		}
+
+		void write(std::string_view str)
+		{
+			if TOML_LIKELY(str.length() <= sizeof(chars_) - length_)
+				append(str);
+			else
+				flush_and_write(str);
 		}
 
 		void flush()
 		{
-			chunks_.flush();
+			const auto length = length_;
+			if (!length)
+				return;
+			length_ = {};
+			formatter_.stream_->write(chars_, static_cast<std::streamsize>(length));
 		}
+
+		TOML_DELETE_DEFAULTS(formatter_buffer);
 	};
 
 	enum class TOML_CLOSED_FLAGS_ENUM formatted_string_traits : unsigned
@@ -18046,17 +18030,17 @@ TOML_ANON_NAMESPACE_START
 		return out;
 	}
 
-	template <typename T>
+	// the date or time is at buf + 1, which leaves room for the opening quote
 	TOML_INTERNAL_LINKAGE
-	void print_date_or_time(std::ostream & stream, const T& val, format_flags flags)
+	std::string_view quote_date_or_time(char* buf, char* end, format_flags flags) noexcept
 	{
 		if (!(flags & format_flags::quote_dates_and_times))
-		{
-			impl::print_to_stream(stream, val);
-			return;
-		}
+			return { buf + 1, static_cast<size_t>(end - buf) - 1u };
 
-		impl::print_to_stream_bookended(stream, val, !!(flags & format_flags::allow_literal_strings) ? '\'' : '"');
+		const auto quot = !!(flags & format_flags::allow_literal_strings) ? '\'' : '"';
+		*buf			= quot;
+		*end++			= quot;
+		return { buf, static_cast<size_t>(end - buf) };
 	}
 
 	// the format_as flag of the base an integer prints in, or none for decimal
@@ -18084,7 +18068,7 @@ TOML_ANON_NAMESPACE_START
 
 	TOML_CONST_GETTER
 	TOML_INTERNAL_LINKAGE
-	impl::formatted_string_traits ascii_traits(char c) noexcept
+	constexpr impl::formatted_string_traits ascii_traits(char c) noexcept
 	{
 		using impl::formatted_string_traits;
 
@@ -18106,7 +18090,7 @@ TOML_ANON_NAMESPACE_START
 
 	TOML_PURE_GETTER
 	TOML_INTERNAL_LINKAGE
-	std::string_view ascii_escape(char c, bool real_tabs_allowed, bool multi_line) noexcept
+	constexpr std::string_view ascii_escape(char c, bool real_tabs_allowed, bool multi_line) noexcept
 	{
 		switch (c)
 		{
@@ -18121,6 +18105,29 @@ TOML_ANON_NAMESPACE_START
 				return impl::control_char_escapes[static_cast<unsigned char>(c)];
 		}
 	}
+
+	struct ascii_table
+	{
+		unsigned char traits[128]; // formatted_string_traits
+		bool has_escape[128];
+	};
+
+	TOML_CONST_GETTER
+	TOML_INTERNAL_LINKAGE
+	constexpr ascii_table make_ascii_table() noexcept
+	{
+		ascii_table table{};
+		for (unsigned i = 0; i < 128u; i++)
+		{
+			const auto c		= static_cast<char>(i);
+			table.traits[i]		= static_cast<unsigned char>(ascii_traits(c));
+			table.has_escape[i] = !ascii_escape(c, false, false).empty();
+		}
+		return table;
+	}
+
+	TOML_INTERNAL_LINKAGE
+	constexpr ascii_table ascii_bytes = make_ascii_table();
 
 	TOML_PURE_GETTER
 	TOML_INTERNAL_LINKAGE
@@ -18137,17 +18144,10 @@ TOML_ANON_NAMESPACE_START
 			if (dialect == impl::string_dialect::json)
 				return formatted_string_traits::non_bare;
 
-			static constexpr auto all_ascii_traits =
-				formatted_string_traits::all
-				& ~(formatted_string_traits::non_ascii | formatted_string_traits::malformed);
-
-			for (auto c : str)
-			{
-				traits |= ascii_traits(c);
-				if (traits == all_ascii_traits)
-					break;
-			}
-			return traits;
+			unsigned found = {};
+			for (const auto c : str)
+				found |= ascii_bytes.traits[static_cast<unsigned char>(c)];
+			return static_cast<formatted_string_traits>(found);
 		}
 
 		// unicode slow path
@@ -18191,27 +18191,33 @@ TOML_ANON_NAMESPACE_START
 	}
 
 	TOML_INTERNAL_LINKAGE
-	void print_escaped_ascii(std::ostream & stream, std::string_view str, bool real_tabs_allowed, bool multi_line)
+	void print_escaped_ascii(impl::formatter_buffer & buffer,
+							 std::string_view str,
+							 bool real_tabs_allowed,
+							 bool multi_line)
 	{
 		const char* run		  = str.data();
 		const char* const end = str.data() + str.length();
 		for (auto it = run; it != end; it++)
 		{
+			if TOML_LIKELY(!ascii_bytes.has_escape[static_cast<unsigned char>(*it)])
+				continue;
+
 			const auto escape = ascii_escape(*it, real_tabs_allowed, multi_line);
-			if TOML_LIKELY(escape.empty())
+			if (escape.empty())
 				continue;
 
 			if (run != it)
-				impl::print_to_stream(stream, run, static_cast<size_t>(it - run));
-			impl::print_to_stream(stream, escape);
+				buffer.write({ run, static_cast<size_t>(it - run) });
+			buffer.write(escape);
 			run = it + 1;
 		}
 		if (run != end)
-			impl::print_to_stream(stream, run, static_cast<size_t>(end - run));
+			buffer.write({ run, static_cast<size_t>(end - run) });
 	}
 
 	TOML_INTERNAL_LINKAGE
-	void print_escaped_unicode(std::ostream & stream,
+	void print_escaped_unicode(impl::formatter_buffer & buffer,
 							   std::string_view str,
 							   bool real_tabs_allowed,
 							   bool multi_line,
@@ -18225,7 +18231,7 @@ TOML_ANON_NAMESPACE_START
 		const auto print_run = [&]()
 		{
 			if (run != cp_start)
-				impl::print_to_stream(stream, run, static_cast<size_t>(cp_start - run));
+				buffer.write({ run, static_cast<size_t>(cp_start - run) });
 			run = cp_end;
 		};
 		const auto escape_raw_bytes = [&]()
@@ -18235,7 +18241,7 @@ TOML_ANON_NAMESPACE_START
 			{
 				char escape[6];
 				write_unicode_escape(escape, 'u', static_cast<uint8_t>(*cp_start), 4);
-				impl::print_to_stream(stream, escape, sizeof(escape));
+				buffer.write({ escape, sizeof(escape) });
 			}
 		};
 		for (auto c : str)
@@ -18278,7 +18284,7 @@ TOML_ANON_NAMESPACE_START
 			if (!escape.empty())
 			{
 				print_run();
-				impl::print_to_stream(stream, escape);
+				buffer.write(escape);
 			}
 			cp_start = cp_end;
 		}
@@ -18311,8 +18317,6 @@ TOML_IMPL_NAMESPACE_START
 
 		config_.flags = (config_.flags | constants_->mandatory_flags) & ~constants_->ignored_flags;
 
-		indent_columns_ = config_.indent.length();
-
 		int_format_mask_ = config_.flags
 						 & (format_flags::allow_binary_integers | format_flags::allow_octal_integers
 							| format_flags::allow_hexadecimal_integers);
@@ -18324,6 +18328,7 @@ TOML_IMPL_NAMESPACE_START
 		indent_		   = {};
 		naked_newline_ = true;
 		stream_		   = &stream;
+		buffer_		   = {};
 	}
 
 	TOML_EXTERNAL_LINKAGE
@@ -18338,52 +18343,34 @@ TOML_IMPL_NAMESPACE_START
 		if (naked_newline_ && !force)
 			return;
 
-		print_to_stream(*stream_, '\n');
+		print_unformatted('\n');
 		naked_newline_ = true;
 	}
 
 	TOML_EXTERNAL_LINKAGE
 	void formatter::print_indent()
 	{
-		if (indent_ <= 0)
-			return;
-
-		char buf[128];
-		if TOML_UNLIKELY(config_.indent.length() > sizeof(buf))
-		{
-			// too long to batch
-			for (int i = 0; i < indent_; i++)
-				print_to_stream(*stream_, config_.indent);
-			naked_newline_ = false;
-			return;
-		}
-
-		size_t len = {};
 		for (int i = 0; i < indent_; i++)
-		{
-			if (sizeof(buf) - len < config_.indent.length())
-			{
-				print_to_stream(*stream_, buf, len);
-				len = {};
-			}
-			std::memcpy(buf + len, config_.indent.data(), config_.indent.length());
-			len += config_.indent.length();
-		}
-		print_to_stream(*stream_, buf, len);
-		naked_newline_ = false;
+			print_unformatted(config_.indent);
 	}
 
 	TOML_EXTERNAL_LINKAGE
 	void formatter::print_unformatted(char c)
 	{
-		print_to_stream(*stream_, c);
+		if TOML_LIKELY(buffer_)
+			buffer_->write(c);
+		else
+			print_to_stream(*stream_, c);
 		naked_newline_ = false;
 	}
 
 	TOML_EXTERNAL_LINKAGE
 	void formatter::print_unformatted(std::string_view str)
 	{
-		print_to_stream(*stream_, str);
+		if TOML_LIKELY(buffer_)
+			buffer_->write(str);
+		else
+			print_to_stream(*stream_, str);
 		naked_newline_ = false;
 	}
 
@@ -18403,6 +18390,14 @@ TOML_IMPL_NAMESPACE_START
 								 bool allow_literal_whitespace,
 								 string_dialect dialect)
 	{
+		if TOML_UNLIKELY(!buffer_)
+		{
+			formatter_buffer buffer{ *this };
+			print_string(str, allow_multi_line, allow_bare, allow_literal_whitespace, dialect);
+			buffer.flush();
+			return;
+		}
+
 		if (str.empty())
 		{
 			print_unformatted(literal_strings_allowed() ? "''"sv : "\"\""sv);
@@ -18468,9 +18463,9 @@ TOML_IMPL_NAMESPACE_START
 			print_unformatted('\n');
 
 		if (!(traits & formatted_string_traits::non_ascii))
-			TOML_ANON_NAMESPACE::print_escaped_ascii(*stream_, str, real_tabs_allowed, multi_line);
+			TOML_ANON_NAMESPACE::print_escaped_ascii(*buffer_, str, real_tabs_allowed, multi_line);
 		else
-			TOML_ANON_NAMESPACE::print_escaped_unicode(*stream_,
+			TOML_ANON_NAMESPACE::print_escaped_unicode(*buffer_,
 													   str,
 													   real_tabs_allowed,
 													   multi_line,
@@ -18492,13 +18487,24 @@ TOML_IMPL_NAMESPACE_START
 		const auto format = TOML_ANON_NAMESPACE::printed_integer_format(*val, val.flags(), int_format_mask_);
 		switch (format)
 		{
-			case value_flags::format_as_binary: print_to_stream(*stream_, "0b"sv); break;
-			case value_flags::format_as_octal: print_to_stream(*stream_, "0o"sv); break;
-			case value_flags::format_as_hexadecimal: print_to_stream(*stream_, "0x"sv); break;
+			case value_flags::format_as_binary: print_unformatted("0b"sv); break;
+			case value_flags::format_as_octal: print_unformatted("0o"sv); break;
+			case value_flags::format_as_hexadecimal: print_unformatted("0x"sv); break;
 			default: break;
 		}
-		print_to_stream(*stream_, *val, format);
-		naked_newline_ = false;
+
+		auto magnitude = static_cast<unsigned long long>(*val);
+		if (*val < 0)
+		{
+			print_unformatted('-');
+			magnitude = 0u - magnitude;
+		}
+
+		char buf[sizeof(magnitude) * CHAR_BIT];
+		char* const end = buf + sizeof(buf);
+		const char* const begin =
+			TOML_ANON_NAMESPACE::write_digits(end, magnitude, TOML_ANON_NAMESPACE::bits_per_digit(format));
+		print_unformatted(std::string_view{ begin, static_cast<size_t>(end - begin) });
 	}
 
 	TOML_EXTERNAL_LINKAGE
@@ -18511,17 +18517,21 @@ TOML_IMPL_NAMESPACE_START
 			case fp_class::pos_inf: inf_nan = constants_->float_pos_inf; break;
 			case fp_class::nan: inf_nan = constants_->float_nan; break;
 			case fp_class::ok:
-				print_to_stream(*stream_, *val, value_flags::none, relaxed_float_precision());
-				naked_newline_ = false;
+			{
+				char buf[32];
+				const auto end = TOML_ANON_NAMESPACE::write_float(buf, *val, relaxed_float_precision(), false);
+				print_unformatted(std::string_view{ buf, static_cast<size_t>(end - buf) });
 				return;
+			}
 			default: TOML_UNREACHABLE;
 		}
 
-		if (!!(config_.flags & format_flags::quote_infinities_and_nans))
-			print_to_stream_bookended(*stream_, inf_nan, '"');
-		else
-			print_to_stream(*stream_, inf_nan);
-		naked_newline_ = false;
+		const bool quoted = !!(config_.flags & format_flags::quote_infinities_and_nans);
+		if (quoted)
+			print_unformatted('"');
+		print_unformatted(inf_nan);
+		if (quoted)
+			print_unformatted('"');
 	}
 
 	TOML_EXTERNAL_LINKAGE
@@ -18533,22 +18543,25 @@ TOML_IMPL_NAMESPACE_START
 	TOML_EXTERNAL_LINKAGE
 	void formatter::print(const value<date>& val)
 	{
-		TOML_ANON_NAMESPACE::print_date_or_time(*stream_, *val, config_.flags);
-		naked_newline_ = false;
+		char buf[64];
+		const auto end = TOML_ANON_NAMESPACE::write_date(buf + 1, *val);
+		print_unformatted(TOML_ANON_NAMESPACE::quote_date_or_time(buf, end, config_.flags));
 	}
 
 	TOML_EXTERNAL_LINKAGE
 	void formatter::print(const value<time>& val)
 	{
-		TOML_ANON_NAMESPACE::print_date_or_time(*stream_, *val, config_.flags);
-		naked_newline_ = false;
+		char buf[64];
+		const auto end = TOML_ANON_NAMESPACE::write_time(buf + 1, *val);
+		print_unformatted(TOML_ANON_NAMESPACE::quote_date_or_time(buf, end, config_.flags));
 	}
 
 	TOML_EXTERNAL_LINKAGE
 	void formatter::print(const value<date_time>& val)
 	{
-		TOML_ANON_NAMESPACE::print_date_or_time(*stream_, *val, config_.flags);
-		naked_newline_ = false;
+		char buf[64];
+		const auto end = TOML_ANON_NAMESPACE::write_date_time(buf + 1, *val);
+		print_unformatted(TOML_ANON_NAMESPACE::quote_date_or_time(buf, end, config_.flags));
 	}
 
 	TOML_EXTERNAL_LINKAGE
@@ -18704,18 +18717,11 @@ TOML_ANON_NAMESPACE_START
 				auto& integer  = static_cast<const value<int64_t>&>(n);
 				const auto val = integer.get();
 
-				unsigned bits_per_digit = {};
-				switch (TOML_ANON_NAMESPACE::printed_integer_format(val, integer.flags(), flags))
-				{
-					case value_flags::format_as_binary: bits_per_digit = 1u; break;
-					case value_flags::format_as_octal: bits_per_digit = 3u; break;
-					case value_flags::format_as_hexadecimal: bits_per_digit = 4u; break;
-					default: break;
-				}
-				if (bits_per_digit)
+				const auto format = TOML_ANON_NAMESPACE::printed_integer_format(val, integer.flags(), flags);
+				if (const auto digit_bits = TOML_ANON_NAMESPACE::bits_per_digit(format))
 				{
 					size_t weight = 3u; // "0x" and the first digit
-					for (auto rest = static_cast<uint64_t>(val) >> bits_per_digit; rest; rest >>= bits_per_digit)
+					for (auto rest = static_cast<uint64_t>(val) >> digit_bits; rest; rest >>= digit_bits)
 						weight++;
 					return weight;
 				}
@@ -19079,15 +19085,11 @@ TOML_NAMESPACE_START
 		if (dump_failed_parse_result())
 			return;
 
+		impl::formatter_buffer buffer{ *this };
 		const auto type = source().type();
 		if (type != node_type::table && type != node_type::array)
-		{
 			print_value(source(), type);
-			return;
-		}
-
-		impl::formatter_buffer buffer{ *this };
-		if (type == node_type::array)
+		else if (type == node_type::array)
 			print(static_cast<const array&>(source()));
 		else if (auto& tbl = static_cast<const table&>(source()); tbl.is_inline())
 			print_inline(tbl);
@@ -19218,13 +19220,6 @@ TOML_NAMESPACE_START
 		if (dump_failed_parse_result())
 			return;
 
-		const auto type = source().type();
-		if (type != node_type::table && type != node_type::array)
-		{
-			print_node(source());
-			return;
-		}
-
 		impl::formatter_buffer buffer{ *this };
 		print_node(source());
 		buffer.flush();
@@ -19263,12 +19258,11 @@ TOML_ANON_NAMESPACE_START
 	TOML_INTERNAL_LINKAGE
 	bool yaml_block_scalar_preserves(std::string_view str, bool unicode_allowed) noexcept
 	{
-		if (str.empty() || str.back() == '\n')
+		if (str.find('\n') == std::string_view::npos || str.back() == '\n')
 			return false;
 
 		impl::utf8_decoder decoder;
-		bool contains_newline = {};
-		bool seen_content	  = {};
+		bool seen_content = {};
 		for (auto c : str)
 		{
 			decoder(c);
@@ -19279,10 +19273,7 @@ TOML_ANON_NAMESPACE_START
 
 			const auto cp = decoder.codepoint;
 			if (cp == U'\n')
-			{
-				contains_newline = true;
 				continue;
-			}
 			// libyaml rejects a block scalar whose content starts with a tab
 			if (((cp == U' ' || cp == U'\t') && !seen_content) || (!unicode_allowed && cp > U'\x7F')
 				|| impl::is_nontab_control_character(cp)
@@ -19290,7 +19281,7 @@ TOML_ANON_NAMESPACE_START
 				return false;
 			seen_content = true;
 		}
-		return contains_newline && !decoder.needs_more_input();
+		return !decoder.needs_more_input();
 	}
 
 	TOML_INTERNAL_LINKAGE
@@ -19502,15 +19493,8 @@ TOML_NAMESPACE_START
 		if (dump_failed_parse_result())
 			return;
 
-		const auto type = source().type();
-		if (type != node_type::table && type != node_type::array)
-		{
-			print_node(source());
-			return;
-		}
-
 		impl::formatter_buffer buffer{ *this };
-		if (type == node_type::table)
+		if (source().type() == node_type::table)
 			decrease_indent(); // so root kvps and tables have the same indent
 		print_node(source());
 		buffer.flush();

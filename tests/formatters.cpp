@@ -2415,10 +2415,19 @@ namespace
 			detach();
 			return ss.str();
 		}
+
+		std::string print_source()
+		{
+			std::ostringstream ss;
+			attach(ss);
+			print_value(source(), source().type());
+			detach();
+			return ss.str();
+		}
 	};
 }
 
-TEST_CASE("formatters - indents longer than the batching buffer")
+TEST_CASE("formatters - long indents")
 {
 	const toml::table data;
 
@@ -2432,4 +2441,16 @@ TEST_CASE("formatters - indents longer than the batching buffer")
 		indent_formatter formatter{ data, indent };
 		CHECK(formatter.print_levels(3) == std::string(length * 3u, ' '));
 	}
+}
+
+TEST_CASE("formatters - impl::formatter writes straight to the stream outside of a built-in formatter")
+{
+	const auto print_source = [](const auto& val) { return indent_formatter{ toml::value{ val }, {} }.print_source(); };
+
+	CHECK(print_source("a\tb"sv) == R"("a\tb")"sv);
+	CHECK(print_source("\xC3\xA9"sv) == R"("\u00E9")"sv);
+	CHECK(print_source(""sv) == R"("")"sv);
+	CHECK(print_source(-42) == "-42"sv);
+	CHECK(print_source(1.5) == "1.5"sv);
+	CHECK(print_source(toml::date{ 1987, 3, 16 }) == "1987-03-16"sv);
 }

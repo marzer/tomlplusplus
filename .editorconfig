@@ -10,7 +10,7 @@ trim_trailing_whitespace = true
 charset = utf-8
 max_line_length = 120
 
-[*.{gitattributes,yaml,yml,rc,clang-format,clang-tidy,toml,py,cmake,md,markdown}]
+[*.{gitattributes,yaml,yml,rc,clang-format,clang-tidy,toml,py,rs,cmake,md,markdown}]
 indent_style = space
 
 [CMakeLists.txt]

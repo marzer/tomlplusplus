@@ -157,17 +157,17 @@ CMake warns that it can't install the fuzzers without `$OUT`. That only matters 
 
 ## Benchmarks
 
-`tomlplusplus_BUILD_BENCHMARKS` builds a program that times parsing and formatting. It uses
-`examples/benchmark_data.toml` and a set of generated documents: mixed content, strings, numbers, non-ASCII text, deep
+`tomlplusplus_BUILD_BENCHMARKS` builds a program that times parsing and formatting with toml++. It uses
+`benchmarks/benchmark_data.toml` and a set of generated documents: mixed content, strings, numbers, non-ASCII text, deep
 nesting and lots of small tables. Build it with optimisations:
 
 ```bash
 cmake -S . -B build-bench -DCMAKE_BUILD_TYPE=Release -Dtomlplusplus_BUILD_BENCHMARKS=ON
 cmake --build build-bench --config Release
-build-bench/benchmarks/tomlplusplus_benchmarks
+build-bench/benchmarks/library/tomlplusplus_benchmarks
 ```
 
-With Visual Studio or another multi-config generator, the program is in `build-bench/benchmarks/Release`.
+With Visual Studio or another multi-config generator, the program is in `build-bench/benchmarks/library/Release`.
 
 Arguments filter the benchmarks by name, so `tomlplusplus_benchmarks parse` runs only the parsing ones. The generated
 documents are the same in every build, so to measure a change, build both versions with the same compiler and run them
@@ -180,6 +180,41 @@ by passing its full name.
 
 The address a hot function is linked at can also move a result, by up to 10%, with no change to its code. GCC and Clang
 builds of the benchmark align every function to 64 bytes for that reason.
+
+### Comparing with other implementations
+
+`benchmarks/compare/compare.py` compares toml++ with older versions of itself, and with libraries for C, C++, Go,
+JavaScript, Python and Rust:
+
+```bash
+# everything, including the latest release of toml++ and v3.4.0
+python3 benchmarks/compare/compare.py
+
+# three versions of toml++: the working tree, a tag and a branch
+python3 benchmarks/compare/compare.py toml++ toml++@v3.4.0 toml++@master
+
+# two libraries, one operation, your own document
+python3 benchmarks/compare/compare.py toml++ toml11@4.3.0 --operation parse --document config.toml
+```
+
+It needs Python, CMake and a C++ compiler, and downloads the latest release of the other libraries. A library is skipped
+if the tools for its language aren't installed. `--help` lists the libraries and the options.
+
+There is a group of small documents and a group of large ones, because some libraries do much better with one than the
+other. `--document` takes a group, one document of a group, such as `small/mixed`, or a file.
+
+Speeds are in megabytes of the TOML document per second, for formatting as well as parsing. The last column is relative
+to the first implementation on the command line. It is the geometric mean over the documents that both can handle.
+
+The build directory is `build-compare`. To use a different compiler, set `CC` and `CXX` and pass a new `--build-dir`.
+
+To add a Go, JavaScript or Python library, add it to `IMPLEMENTATIONS` in the script. A C or C++ library also needs a
+source file in `benchmarks/compare/cpp`.
+
+The [benchmarks page](https://marzer.github.io/tomlplusplus/benchmarks.html) in the docs shows the results of the
+`benchmarks` workflow, which runs every month, for each release and when `benchmarks/` changes on `master`. It writes the
+results to `benchmarks.json` on the `ci-metadata` branch, and the page downloads them from there. If any library fails to
+build or run, the workflow fails and publishes nothing.
 
 <br>
 

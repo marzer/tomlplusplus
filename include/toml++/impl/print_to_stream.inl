@@ -31,55 +31,62 @@ TOML_ENABLE_WARNINGS;
 
 TOML_ANON_NAMESPACE_START
 {
+	// zero for decimal
+	TOML_CONST_GETTER
+	TOML_INTERNAL_LINKAGE
+	unsigned bits_per_digit(value_flags format) noexcept
+	{
+		static constexpr auto format_mask =
+			value_flags::format_as_binary | value_flags::format_as_octal | value_flags::format_as_hexadecimal;
+
+		switch (format & format_mask)
+		{
+			case value_flags::format_as_binary: return 1u;
+			case value_flags::format_as_octal: return 3u;
+			case value_flags::format_as_hexadecimal: return 4u;
+			default: return 0u;
+		}
+	}
+
+	// writes the digits so that they stop at end, and returns where they start
+	TOML_NODISCARD
+	TOML_ATTR(nonnull)
+	TOML_INTERNAL_LINKAGE
+	char* write_digits(char* end, unsigned long long magnitude, unsigned digit_bits) noexcept
+	{
+		if (digit_bits)
+		{
+			const auto mask = (1ull << digit_bits) - 1u;
+			do
+			{
+				*--end = "0123456789ABCDEF"[magnitude & mask];
+				magnitude >>= digit_bits;
+			}
+			while (magnitude);
+			return end;
+		}
+
+		do
+		{
+			*--end = static_cast<char>('0' + (magnitude % 10u));
+			magnitude /= 10u;
+		}
+		while (magnitude);
+		return end;
+	}
+
 	template <typename T>
 	TOML_INTERNAL_LINKAGE
 	void print_wide_integer_to_stream(std::ostream & stream, T val, value_flags format, size_t min_digits)
 	{
-		static constexpr auto value_flags_mask =
-			value_flags::format_as_binary | value_flags::format_as_octal | value_flags::format_as_hexadecimal;
-		format &= value_flags_mask;
-
-		// zero for decimal
-		unsigned bits_per_digit = {};
-		if (val > T{})
-		{
-			switch (format)
-			{
-				case value_flags::format_as_binary: bits_per_digit = 1; break;
-				case value_flags::format_as_octal: bits_per_digit = 3; break;
-				case value_flags::format_as_hexadecimal: bits_per_digit = 4; break;
-				default: break;
-			}
-		}
-
-		using unsigned_type = std::make_unsigned_t<T>;
-		auto magnitude		= static_cast<unsigned_type>(val);
+		auto magnitude = static_cast<unsigned long long>(val);
 		if (val < T{})
-			magnitude = static_cast<unsigned_type>(unsigned_type{} - magnitude);
+			magnitude = 0u - magnitude;
 
 		static constexpr size_t max_padding = 16;
 		char buf[max_padding + (sizeof(T) * CHAR_BIT)];
-		char* const last = buf + sizeof(buf);
-		char* digits	 = last;
-		if (bits_per_digit)
-		{
-			const auto mask = static_cast<unsigned_type>((unsigned_type{ 1 } << bits_per_digit) - 1u);
-			do
-			{
-				*--digits = "0123456789ABCDEF"[magnitude & mask];
-				magnitude = static_cast<unsigned_type>(magnitude >> bits_per_digit);
-			}
-			while (magnitude);
-		}
-		else
-		{
-			do
-			{
-				*--digits = static_cast<char>('0' + (magnitude % 10u));
-				magnitude = static_cast<unsigned_type>(magnitude / 10u);
-			}
-			while (magnitude);
-		}
+		char* const last   = buf + sizeof(buf);
+		char* const digits = write_digits(last, magnitude, val > T{} ? bits_per_digit(format) : 0u);
 
 		const auto len = static_cast<size_t>(last - digits);
 		size_t padding = min_digits > len ? min_digits - len : 0u;

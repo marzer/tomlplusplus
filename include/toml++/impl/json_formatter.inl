@@ -109,13 +109,6 @@ TOML_NAMESPACE_START
 		if (dump_failed_parse_result())
 			return;
 
-		const auto type = source().type();
-		if (type != node_type::table && type != node_type::array)
-		{
-			print_node(source());
-			return;
-		}
-
 		impl::formatter_buffer buffer{ *this };
 		print_node(source());
 		buffer.flush();

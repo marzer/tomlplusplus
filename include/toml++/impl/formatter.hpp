@@ -52,7 +52,7 @@ TOML_IMPL_NAMESPACE_START
 #endif
 		const formatter_constants* constants_;
 		formatter_config config_;
-		size_t indent_columns_;
+		formatter_buffer* buffer_; // set for the duration of print()
 		format_flags int_format_mask_;
 		std::ostream* stream_; //
 		int indent_;		   // these are set in attach()
@@ -147,7 +147,7 @@ TOML_IMPL_NAMESPACE_START
 		TOML_PURE_INLINE_GETTER
 		size_t indent_columns() const noexcept
 		{
-			return indent_columns_;
+			return config_.indent.length();
 		}
 
 		TOML_PURE_INLINE_GETTER

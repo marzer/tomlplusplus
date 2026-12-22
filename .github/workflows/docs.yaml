@@ -28,9 +28,6 @@ on:
             - completed
         branches:
             - master
-    release:
-        types:
-            - released
     workflow_dispatch:
 
 permissions:
@@ -169,6 +166,10 @@ jobs:
                   path: docs/html/coverage
                   run-id: ${{ needs.find-coverage.outputs.run-id }}
                   github-token: ${{ github.token }}
+
+            # the report is only at the root of the site
+            - name: Fix the coverage link in the docs of older versions
+              run: sed -i 's|href="coverage/"|href="../coverage/"|' docs/html/v*/*.html
 
             - name: Setup Pages
               uses: actions/configure-pages@v6

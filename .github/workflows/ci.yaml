@@ -574,6 +574,7 @@ jobs:
         runs-on: ubuntu-latest
 
         permissions:
+            actions: write
             contents: write
 
         defaults:
@@ -610,3 +611,6 @@ jobs:
                     --title "$tag" \
                     --generate-notes \
                     --notes "$notes"
+
+                  gh workflow run benchmarks.yaml --repo "$GITHUB_REPOSITORY" --ref "$tag" \
+                    || echo "::warning::could not start the benchmarks of $tag"

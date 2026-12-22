@@ -3051,17 +3051,20 @@ TOML_IMPL_NAMESPACE_START
 			return { date_part, time_part, offset };
 		}
 
-		// these three are force-inlined to keep the call depth per level of nesting low
-		// each has one call site, and a second would duplicate its body
+		// the three functions below are force-inlined because deep call chains defeat return prediction.
+		// before adding a second call site to one, drop TOML_ALWAYS_INLINE or measure the code size again
 
+		// one call site: parse_value_known_prefixes()
 		TOML_NODISCARD
 		TOML_ALWAYS_INLINE
 		node_ptr parse_array();
 
+		// one call site: parse_value_known_prefixes()
 		TOML_NODISCARD
 		TOML_ALWAYS_INLINE
 		node_ptr parse_inline_table();
 
+		// one call site: parse_value()
 		TOML_NODISCARD
 		TOML_ALWAYS_INLINE
 		node_ptr parse_value_known_prefixes()

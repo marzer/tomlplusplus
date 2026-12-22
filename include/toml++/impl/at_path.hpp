@@ -76,7 +76,7 @@ TOML_NAMESPACE_START
 
 	/// \brief Returns a const view of the node matching a fully-qualified "TOML path".
 	///
-	/// \see #toml::at_path(node&, std::string_view)
+	/// \see #toml::at_path(toml::node&, std::string_view)
 	TOML_NODISCARD
 	TOML_EXPORTED_FREE_FUNCTION
 	node_view<const node> TOML_CALLCONV at_path(const node& root, std::string_view path) noexcept;
@@ -87,7 +87,7 @@ TOML_NAMESPACE_START
 	///
 	/// \availability This overload is only available when #TOML_ENABLE_WINDOWS_COMPAT is enabled.
 	///
-	/// \see #toml::at_path(node&, std::string_view)
+	/// \see #toml::at_path(toml::node&, std::string_view)
 	TOML_NODISCARD
 	TOML_EXPORTED_FREE_FUNCTION
 	node_view<node> TOML_CALLCONV at_path(node & root, std::wstring_view path);
@@ -96,7 +96,7 @@ TOML_NAMESPACE_START
 	///
 	/// \availability This overload is only available when #TOML_ENABLE_WINDOWS_COMPAT is enabled.
 	///
-	/// \see #toml::at_path(node&, std::string_view)
+	/// \see #toml::at_path(toml::node&, std::string_view)
 	TOML_NODISCARD
 	TOML_EXPORTED_FREE_FUNCTION
 	node_view<const node> TOML_CALLCONV at_path(const node& root, std::wstring_view path);

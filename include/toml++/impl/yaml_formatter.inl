@@ -25,12 +25,11 @@ TOML_ANON_NAMESPACE_START
 	TOML_INTERNAL_LINKAGE
 	bool yaml_block_scalar_preserves(std::string_view str, bool unicode_allowed) noexcept
 	{
-		if (str.empty() || str.back() == '\n')
+		if (str.find('\n') == std::string_view::npos || str.back() == '\n')
 			return false;
 
 		impl::utf8_decoder decoder;
-		bool contains_newline = {};
-		bool seen_content	  = {};
+		bool seen_content = {};
 		for (auto c : str)
 		{
 			decoder(c);
@@ -41,10 +40,7 @@ TOML_ANON_NAMESPACE_START
 
 			const auto cp = decoder.codepoint;
 			if (cp == U'\n')
-			{
-				contains_newline = true;
 				continue;
-			}
 			// libyaml rejects a block scalar whose content starts with a tab
 			if (((cp == U' ' || cp == U'\t') && !seen_content) || (!unicode_allowed && cp > U'\x7F')
 				|| impl::is_nontab_control_character(cp)
@@ -52,7 +48,7 @@ TOML_ANON_NAMESPACE_START
 				return false;
 			seen_content = true;
 		}
-		return contains_newline && !decoder.needs_more_input();
+		return !decoder.needs_more_input();
 	}
 
 	TOML_INTERNAL_LINKAGE
@@ -264,15 +260,8 @@ TOML_NAMESPACE_START
 		if (dump_failed_parse_result())
 			return;
 
-		const auto type = source().type();
-		if (type != node_type::table && type != node_type::array)
-		{
-			print_node(source());
-			return;
-		}
-
 		impl::formatter_buffer buffer{ *this };
-		if (type == node_type::table)
+		if (source().type() == node_type::table)
 			decrease_indent(); // so root kvps and tables have the same indent
 		print_node(source());
 		buffer.flush();

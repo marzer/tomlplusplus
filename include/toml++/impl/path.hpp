@@ -854,7 +854,7 @@ TOML_NAMESPACE_START
 
 	/// \brief Returns a const view of the node matching a fully-qualified "TOML path".
 	///
-	/// \see #toml::at_path(node&, const toml::path&)
+	/// \see #toml::at_path(toml::node&, const toml::path&)
 	TOML_NODISCARD
 	TOML_EXPORTED_FREE_FUNCTION
 	node_view<const node> TOML_CALLCONV at_path(const node& root, const toml::path& p) noexcept;

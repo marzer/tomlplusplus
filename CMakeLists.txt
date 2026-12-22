@@ -136,7 +136,7 @@ if(tomlplusplus_BUILD_TOML_TEST AND tomlplusplus_EXCEPTIONS)
 endif()
 
 if(tomlplusplus_BUILD_BENCHMARKS)
-  add_subdirectory(benchmarks)
+  add_subdirectory(benchmarks/library)
 endif()
 
 # ---- Examples and fuzzing ----

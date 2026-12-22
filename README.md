@@ -28,6 +28,8 @@
 - C++17 (plus some C++20 features where available, e.g. experimental support for [char8_t] strings)
 - Doesn't require RTTI
 - Works with or without exceptions
+- [Benchmarked](https://marzer.github.io/tomlplusplus/benchmarks.html) against other TOML libraries for C, C++, Go,
+  JavaScript, Python and Rust
 - Tested on GCC 11 and 15, Clang 21, Apple Clang 21 and MSVC 19.51 (VS 2026); other compilers are best effort
 - Tested on x64 and ARM64
 

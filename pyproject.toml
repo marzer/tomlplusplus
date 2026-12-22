@@ -14,7 +14,7 @@ ignore = ['F541', 'E731', 'E741', 'B007', 'B023']
 split-on-trailing-comma = false
 
 [tool.pyright]
-include = ['tools']
+include = ['tools', 'benchmarks']
 exclude = ['**/__pycache__']
 pythonVersion = '3.9'
 typeCheckingMode = 'standard'

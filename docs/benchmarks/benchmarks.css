@@ -1,0 +1,142 @@
+.benchmarks-controls {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: 0.75rem;
+	margin-bottom: 1rem;
+}
+
+.benchmarks-controls button,
+.benchmarks-controls select {
+	padding: 0.35rem 0.75rem;
+	border: 1px solid var(--line-color);
+	border-radius: var(--border-radius);
+	background-color: var(--default-filled-background-color);
+	color: var(--color);
+	font: inherit;
+	cursor: pointer;
+}
+
+.benchmarks-operations {
+	display: flex;
+}
+
+.benchmarks-operations button:first-child {
+	border-top-right-radius: 0;
+	border-bottom-right-radius: 0;
+}
+
+.benchmarks-operations button:last-child {
+	border-left: none;
+	border-top-left-radius: 0;
+	border-bottom-left-radius: 0;
+}
+
+.benchmarks-operations button[aria-pressed="true"] {
+	background-color: var(--color);
+	color: var(--background-color);
+}
+
+.benchmarks-muted {
+	color: var(--poxy-post-meta-color);
+	font-size: 0.85em;
+}
+
+.benchmarks-chart {
+	margin: 1rem 0;
+	padding: 0;
+	list-style: none;
+}
+
+.benchmarks-chart li {
+	position: relative;
+	display: grid;
+	grid-template-columns: 14rem 1fr;
+	align-items: center;
+	gap: 0.75rem;
+	padding: 0.25rem;
+	border-radius: var(--border-radius);
+	line-height: 1.25;
+}
+
+.benchmarks-chart li:hover,
+.benchmarks-chart li:focus-visible {
+	background-color: var(--default-filled-background-color);
+}
+
+.benchmarks-label {
+	overflow-wrap: anywhere;
+}
+
+.benchmarks-track {
+	display: flex;
+	align-items: center;
+	gap: 0.5rem;
+	padding-right: 6rem;
+}
+
+.benchmarks-bar {
+	flex: none;
+	min-width: 2px;
+	height: 1.25rem;
+	border-radius: 0 4px 4px 0;
+	background-color: var(--dim-color);
+}
+
+.benchmarks-current .benchmarks-bar,
+.benchmarks-older .benchmarks-bar {
+	background-color: var(--link-color);
+}
+
+.benchmarks-older .benchmarks-bar {
+	opacity: 0.55;
+}
+
+.benchmarks-value {
+	white-space: nowrap;
+}
+
+.benchmarks-tooltip {
+	position: absolute;
+	z-index: 1;
+	top: 100%;
+	left: 15rem;
+	display: none;
+	padding: 0.5rem 0.75rem;
+	border: 1px solid var(--line-color);
+	border-radius: var(--border-radius);
+	background-color: var(--code-background-color);
+	font-size: 0.85em;
+	pointer-events: none;
+}
+
+.benchmarks-chart li:hover .benchmarks-tooltip,
+.benchmarks-chart li:focus-visible .benchmarks-tooltip {
+	display: block;
+}
+
+#benchmarks table {
+	font-size: 0.85em;
+	font-variant-numeric: tabular-nums;
+}
+
+#benchmarks th,
+#benchmarks td {
+	text-align: right;
+	white-space: nowrap;
+}
+
+#benchmarks th:first-child {
+	text-align: left;
+}
+
+@media (max-width: 575px) {
+	.benchmarks-chart li {
+		grid-template-columns: 1fr;
+		gap: 0.25rem;
+	}
+
+	.benchmarks-tooltip {
+		left: 0;
+	}
+}

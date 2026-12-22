@@ -106,18 +106,11 @@ TOML_ANON_NAMESPACE_START
 				auto& integer  = static_cast<const value<int64_t>&>(n);
 				const auto val = integer.get();
 
-				unsigned bits_per_digit = {};
-				switch (TOML_ANON_NAMESPACE::printed_integer_format(val, integer.flags(), flags))
-				{
-					case value_flags::format_as_binary: bits_per_digit = 1u; break;
-					case value_flags::format_as_octal: bits_per_digit = 3u; break;
-					case value_flags::format_as_hexadecimal: bits_per_digit = 4u; break;
-					default: break;
-				}
-				if (bits_per_digit)
+				const auto format = TOML_ANON_NAMESPACE::printed_integer_format(val, integer.flags(), flags);
+				if (const auto digit_bits = TOML_ANON_NAMESPACE::bits_per_digit(format))
 				{
 					size_t weight = 3u; // "0x" and the first digit
-					for (auto rest = static_cast<uint64_t>(val) >> bits_per_digit; rest; rest >>= bits_per_digit)
+					for (auto rest = static_cast<uint64_t>(val) >> digit_bits; rest; rest >>= digit_bits)
 						weight++;
 					return weight;
 				}
@@ -481,15 +474,11 @@ TOML_NAMESPACE_START
 		if (dump_failed_parse_result())
 			return;
 
+		impl::formatter_buffer buffer{ *this };
 		const auto type = source().type();
 		if (type != node_type::table && type != node_type::array)
-		{
 			print_value(source(), type);
-			return;
-		}
-
-		impl::formatter_buffer buffer{ *this };
-		if (type == node_type::array)
+		else if (type == node_type::array)
 			print(static_cast<const array&>(source()));
 		else if (auto& tbl = static_cast<const table&>(source()); tbl.is_inline())
 			print_inline(tbl);

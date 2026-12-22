@@ -14,8 +14,9 @@
 - Fixed compile error when using unsigned `local_time` durations (#339) (@yxshee)
 - Fixed `CMAKE_EXPORT_COMPILE_COMMANDS=OFF` being ignored
 
-**Changes**
+**Performance improvements**
 
+- Faster TOML, JSON and YAML formatting
 - Faster JSON formatting of ASCII keys and strings (#342) (@wissaaamm)
 - Faster parsing of deeply nested values (#336) (@BraindeadDogge)
 - Faster parsing speed: no second pass over the parsed document (#340) (@BraindeadDogge)
