@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+**Fixes**
+
+- Fixed tests failing to link with Catch2 built as C++14
+
 ## v3.5.2
 
 **Fixes**
