@@ -9,6 +9,9 @@
 - Fixed buffer overflow when formatting with a long indent (@aizu-m)
 - Fixed misleading error after a key-value pair in an inline table
 - Fixed transition to TOML v1.1.0 being unconditional (#344)
+- Fixed overflow when converting the earliest `local_time` values (#339) (@yxshee)
+- Fixed wrong values when converting `date_time` to coarse durations (#339) (@yxshee)
+- Fixed compile error when using unsigned `local_time` durations (#339) (@yxshee)
 
 **Changes**
 

@@ -542,9 +542,71 @@ TEST_CASE("date-times - std::chrono conversion")
 		CHECK(date_time{ date{ 2038, 1, 19 }, toml::time{ 3, 14, 7 } }.to_chrono<narrow_seconds>());
 		CHECK(!date_time{ date{ 2038, 1, 19 }, toml::time{ 3, 14, 8 } }.to_chrono<narrow_seconds>());
 
+		constexpr auto s32_min = local_time<narrow_seconds>{ (narrow_seconds::min)() };
+		static_assert(date_time{ s32_min } == date_time{ date{ 1901, 12, 13 }, toml::time{ 20, 45, 52 } });
+		CHECK(date_time{ date{ 1901, 12, 13 }, toml::time{ 20, 45, 52 } }.to_chrono<narrow_seconds>() == s32_min);
+		CHECK(date_time{ date{ 1901, 12, 13 }, toml::time{ 20, 45, 52, 999999999 } }.to_chrono<narrow_seconds>()
+			  == s32_min);
+		CHECK(date_time{ date{ 1901, 12, 13 }, toml::time{ 23, 59, 59 } }.to_chrono<narrow_seconds>()
+			  == local_time<narrow_seconds>{ narrow_seconds{ -2147472001 } });
+		CHECK(!date_time{ date{ 1901, 12, 13 }, toml::time{ 20, 45, 51, 999999999 } }.to_chrono<narrow_seconds>());
+		CHECK(!date_time{ date{ 1901, 12, 13 }, toml::time{ 20, 45, 51 } }.to_chrono<narrow_seconds>());
+
+		constexpr auto ns_min = local_time<nanoseconds>{ (nanoseconds::min)() };
+		constexpr auto ns_max = local_time<nanoseconds>{ (nanoseconds::max)() };
+		static_assert(date_time{ ns_min } == date_time{ date{ 1677, 9, 21 }, toml::time{ 0, 12, 43, 145224192 } });
+		static_assert(date_time{ ns_min, minutes{ 60 } }
+					  == date_time{ date{ 1677, 9, 21 }, toml::time{ 0, 12, 43, 145224192 }, time_offset{ 1, 0 } });
+		CHECK(date_time{ ns_min }.to_chrono() == ns_min);
+		CHECK(date_time{ date{ 1677, 9, 21 }, toml::time{ 12, 0, 0 } }.to_chrono()
+			  == local_time<nanoseconds>{ nanoseconds{ -9223329600000000000 } });
+		CHECK(!date_time{ date{ 1677, 9, 21 }, toml::time{ 0, 12, 43, 145224191 } }.to_chrono());
+		CHECK(date_time{ date{ 2262, 4, 11 }, toml::time{ 23, 47, 16, 854775807 } }.to_chrono() == ns_max);
+		CHECK(!date_time{ date{ 2262, 4, 11 }, toml::time{ 23, 47, 16, 854775808 } }.to_chrono());
+
+		using narrow_ms		  = duration<int32_t, std::milli>;
+		constexpr auto ms_min = local_time<narrow_ms>{ (narrow_ms::min)() };
+		static_assert(date_time{ ms_min } == date_time{ date{ 1969, 12, 7 }, toml::time{ 3, 28, 36, 352000000 } });
+		CHECK(date_time{ ms_min }.to_chrono<narrow_ms>() == ms_min);
+
 		using unsigned_seconds = duration<uint32_t>;
+		using unsigned_weeks   = duration<uint32_t, weeks::period>;
+		using unsigned_ns	   = duration<uint64_t, std::nano>;
 		CHECK(date_time{ date{ 1970, 1, 1 } }.to_chrono<unsigned_seconds>());
 		CHECK(!date_time{ date{ 1969, 12, 31 }, toml::time{ 23, 59, 59 } }.to_chrono<unsigned_seconds>());
+		CHECK(!date_time{ date{ 1969, 12, 26 } }.to_chrono<unsigned_weeks>());
+
+		constexpr auto u64_ns_max = local_time<unsigned_ns>{ (unsigned_ns::max)() };
+		static_assert(date_time{ u64_ns_max } == date_time{ date{ 2554, 7, 21 }, toml::time{ 23, 34, 33, 709551615 } });
+		CHECK(date_time{ u64_ns_max }.to_chrono<unsigned_ns>() == u64_ns_max);
+		CHECK(!date_time{ date{ 2554, 7, 21 }, toml::time{ 23, 34, 33, 709551616 } }.to_chrono<unsigned_ns>());
+
+		using narrow_three_fifths = duration<int8_t, std::ratio<3, 5>>;
+		CHECK(date_time{ date{ 1970, 1, 1 }, toml::time{ 0, 1, 16, 799999999 } }.to_chrono<narrow_three_fifths>()
+			  == local_time<narrow_three_fifths>{ narrow_three_fifths{ 127 } });
+		CHECK(!date_time{ date{ 1970, 1, 1 }, toml::time{ 0, 1, 16, 800000000 } }.to_chrono<narrow_three_fifths>());
+		CHECK(!date_time{ date{ 1970, 1, 1 }, toml::time{ 0, 1, 17 } }.to_chrono<narrow_three_fifths>());
+	}
+
+	SECTION("coarse and non-day-dividing durations")
+	{
+		CHECK(date_time{ date{ 1971, 1, 1 }, toml::time{ 12, 0, 0 } }.to_chrono<years>()
+			  == local_time<years>{ years{ 1 } });
+		CHECK(date_time{ date{ 1970, 1, 31 }, toml::time{ 12, 0, 0 } }.to_chrono<months>()
+			  == local_time<months>{ months{ 1 } });
+		CHECK(date_time{ date{ 1969, 12, 31 }, toml::time{ 12, 0, 0 } }.to_chrono<weeks>()
+			  == local_time<weeks>{ weeks{ -1 } });
+
+		using sesqui_seconds = duration<int64_t, std::ratio<3, 2>>;
+		CHECK(date_time{ date{ 1970, 1, 1 }, toml::time{ 0, 0, 1, 500000000 } }.to_chrono<sesqui_seconds>()
+			  == local_time<sesqui_seconds>{ sesqui_seconds{ 1 } });
+		CHECK(date_time{ date{ 1969, 12, 31 }, toml::time{ 23, 59, 58, 500000000 } }.to_chrono<sesqui_seconds>()
+			  == local_time<sesqui_seconds>{ sesqui_seconds{ -1 } });
+		CHECK(date_time{ date{ 1969, 12, 31 }, toml::time{ 23, 59, 58, 499999999 } }.to_chrono<sesqui_seconds>()
+			  == local_time<sesqui_seconds>{ sesqui_seconds{ -2 } });
+
+		CHECK(date_time{ date{ 1970, 1, 1 }, toml::time{ 0, 0, 1, 500000000 } }.to_chrono<duration<double>>()
+			  == local_time<duration<double>>{ duration<double>{ 1.5 } });
 	}
 }
 
