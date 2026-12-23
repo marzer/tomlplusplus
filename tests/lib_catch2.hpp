@@ -21,8 +21,21 @@
 #endif
 
 #if USE_VENDORED_LIBS
+// catch2 config
+#define CATCH_CONFIG_CPP11_TO_STRING
+#define CATCH_CONFIG_CPP17_OPTIONAL
+#define CATCH_CONFIG_CPP17_STRING_VIEW
+#define CATCH_CONFIG_FAST_COMPILE
+#define CATCH_CONFIG_CONSOLE_WIDTH 120
 #include "../vendor/catch_amalgamated.hpp"
 #elif __has_include(<catch2/catch_all.hpp>)
+#if __has_include(<catch2/catch_user_config.hpp>)
+#include <catch2/catch_user_config.hpp>
+#endif
+// catch2 built as C++14 lacks the string_view formatter its headers detect in C++17
+#if !defined(CATCH_CONFIG_CPP17_STRING_VIEW) && !defined(CATCH_CONFIG_NO_CPP17_STRING_VIEW)
+#define CATCH_CONFIG_NO_CPP17_STRING_VIEW
+#endif
 #include <catch2/catch_all.hpp>
 #else
 #error Catch2 v3 is missing!

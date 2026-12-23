@@ -31,13 +31,6 @@
 #define TOML_CALLCONV __stdcall // just to test that TOML_CALLCONV doesn't cause linker failures
 #endif
 
-// catch2 config
-#define CATCH_CONFIG_CPP11_TO_STRING
-#define CATCH_CONFIG_CPP17_OPTIONAL
-#define CATCH_CONFIG_CPP17_STRING_VIEW
-#define CATCH_CONFIG_FAST_COMPILE
-#define CATCH_CONFIG_CONSOLE_WIDTH 120
-
 // windows.h config (included transitively by catch2 on windows)
 #ifdef _WIN32
 #define WIN32_LEAN_AND_MEAN
