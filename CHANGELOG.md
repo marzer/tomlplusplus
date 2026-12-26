@@ -6,6 +6,7 @@
 
 - Fixed subnormal floats printing as zero on Intel Macs
 - Fixed tests failing to link with Catch2 built as C++14
+- Fixed `value<std::string>` not comparing with wide and `char8_t` strings
 
 ## v3.5.2
 

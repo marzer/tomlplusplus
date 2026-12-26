@@ -993,6 +993,30 @@ TOML_NAMESPACE_START
 		}
 		TOML_ASYMMETRICAL_EQUALITY_OPS(const value&, value_arg, );
 
+		/// \brief	Value equality operator for wide and char8_t strings.
+		TOML_CONSTRAINED_TEMPLATE((std::is_same_v<V, std::string>
+								   && std::is_same_v<impl::native_type_of<T>, std::string>
+								   && !std::is_convertible_v<const T&, std::string_view>),
+								  typename T,
+								  typename V = value_type)
+		TOML_NODISCARD
+		friend bool operator==(const value& lhs, const T& rhs) noexcept(!impl::is_wide_string<T>)
+		{
+			static_assert(!impl::is_wide_string<T> || TOML_ENABLE_WINDOWS_COMPAT,
+						  "Comparison with wide-character strings is only "
+						  "supported on Windows with TOML_ENABLE_WINDOWS_COMPAT enabled");
+
+			return impl::value_equals(lhs, rhs);
+		}
+		TOML_ASYMMETRICAL_EQUALITY_OPS(
+			const value&,
+			const T&,
+			TOML_CONSTRAINED_TEMPLATE((std::is_same_v<V, std::string>
+									   && std::is_same_v<impl::native_type_of<T>, std::string>
+									   && !std::is_convertible_v<const T&, std::string_view>),
+									  typename T,
+									  typename V = value_type));
+
 		/// \brief	Value less-than operator.
 		TOML_PURE_GETTER
 		friend bool operator<(const value& lhs, value_arg rhs) noexcept
