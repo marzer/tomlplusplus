@@ -1298,6 +1298,35 @@ TEST_CASE("arrays - an inserter holding a null node_view inserts nothing")
 	CHECK(arr == array{ 1, 2 });
 }
 
+TEST_CASE("arrays - repeated and lvalue inserters")
+{
+	SECTION("insert(pos, count, inserter)")
+	{
+		array arr;
+		arr.insert(arr.cend(), size_t{ 2 }, inserter{ array{ 1, 2 } });
+		CHECK(arr == array{ array{ 1, 2 }, array{ 1, 2 } });
+	}
+
+	SECTION("resize(n, inserter)")
+	{
+		array arr;
+		arr.resize(2, inserter{ array{ 3, 4 } });
+		CHECK(arr == array{ array{ 3, 4 }, array{ 3, 4 } });
+	}
+
+	SECTION("lvalue and const lvalue inserter")
+	{
+		array arr;
+		array inner{ 5, 6 };
+		auto ins = inserter{ inner };
+		const auto cins = inserter{ inner };
+		arr.push_back(ins);
+		arr.push_back(cins);
+		CHECK(arr == array{ array{ 5, 6 }, array{ 5, 6 } });
+		CHECK(inner == array{ 5, 6 });
+	}
+}
+
 TEST_CASE("arrays - erasure")
 {
 	array arr{ 1, 2, 3, 4 };

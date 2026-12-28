@@ -6889,9 +6889,30 @@ TOML_IMPL_NAMESPACE_START
 
 	template <typename T>
 	TOML_NODISCARD
+	auto* make_node_impl(inserter<T>& val, value_flags flags = preserve_source_value_flags)
+	{
+		return make_node_impl(val.value, flags);
+	}
+
+	template <typename T>
+	TOML_NODISCARD
+	auto* make_node_impl(const inserter<T>& val, value_flags flags = preserve_source_value_flags)
+	{
+		return make_node_impl(val.value, flags);
+	}
+
+	template <typename T>
+	TOML_NODISCARD
 	auto* make_node_impl(inserter<T> && val, value_flags flags = preserve_source_value_flags)
 	{
 		return make_node_impl(static_cast<T&&>(val.value), flags);
+	}
+
+	template <typename T>
+	TOML_NODISCARD
+	auto* make_node_impl(const inserter<T> && val, value_flags flags = preserve_source_value_flags)
+	{
+		return make_node_impl(val.value, flags);
 	}
 
 	template <typename T,
