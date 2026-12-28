@@ -1180,7 +1180,7 @@ TOML_NAMESPACE_START
 					ElemType&& default_init_val,
 					value_flags default_init_flags = preserve_source_value_flags)
 		{
-			static_assert(!is_node_view<ElemType>,
+			static_assert(!is_node_view<impl::unwrap_inserter<ElemType>>,
 						  "The default element type argument of array::resize() must not be toml::node_view");
 
 			if (new_size > elems_.size())

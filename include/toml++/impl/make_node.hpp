@@ -11,6 +11,22 @@
 TOML_IMPL_NAMESPACE_START
 {
 	template <typename T>
+	struct inserter_unwrapper
+	{
+		using type = T;
+	};
+	template <typename T>
+	struct inserter_unwrapper<inserter<T>>
+	{
+		using type = typename inserter_unwrapper<remove_cvref<T>>::type;
+	};
+	template <typename T>
+	using unwrap_inserter = typename inserter_unwrapper<remove_cvref<T>>::type;
+
+	template <typename T>
+	inline constexpr bool is_inserter = !std::is_same_v<unwrap_inserter<T>, remove_cvref<T>>;
+
+	template <typename T>
 	TOML_NODISCARD
 	TOML_ATTR(returns_nonnull)
 	auto* make_node_impl_specialized(T && val, [[maybe_unused]] value_flags flags)
@@ -84,7 +100,12 @@ TOML_IMPL_NAMESPACE_START
 	auto* make_node_impl(T && val, value_flags flags = preserve_source_value_flags)
 	{
 		using unwrapped_type = unwrap_node<remove_cvref<T>>;
-		if constexpr (std::is_same_v<unwrapped_type, node> || is_node_view<unwrapped_type>)
+
+		// don't move the value: an lvalue inserter can be inserted again
+		if constexpr (is_inserter<T>)
+			return make_node_impl(val.value, flags);
+
+		else if constexpr (std::is_same_v<unwrapped_type, node> || is_node_view<unwrapped_type>)
 		{
 			if constexpr (is_node_view<unwrapped_type>)
 			{

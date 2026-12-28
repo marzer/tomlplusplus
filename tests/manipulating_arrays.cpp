@@ -1295,7 +1295,82 @@ TEST_CASE("arrays - an inserter holding a null node_view inserts nothing")
 		CHECK(arr.replace(arr.cbegin(), inserter{ null_view }) == arr.end());
 	}
 
+	SECTION("repeated insert")
+	{
+		CHECK(arr.insert(arr.cbegin(), size_t{ 2 }, inserter{ null_view }) == arr.end());
+	}
+
+	SECTION("lvalue inserter")
+	{
+		inserter ins{ null_view };
+		arr.push_back(ins);
+		CHECK(arr.insert(arr.cbegin(), ins) == arr.end());
+	}
+
 	CHECK(arr == array{ 1, 2 });
+}
+
+TEST_CASE("arrays - an inserter can be inserted more than once")
+{
+	const array one_two{ 1, 2 };
+	array arr;
+
+	SECTION("repeated insert")
+	{
+		const auto it = arr.insert(arr.cend(), size_t{ 3 }, inserter{ array{ 1, 2 } });
+		CHECK(it == arr.begin());
+		CHECK(arr == array{ one_two, one_two, one_two });
+	}
+
+	SECTION("repeated insert with value flags")
+	{
+		arr.insert(arr.cend(), size_t{ 2 }, inserter{ 8 }, value_flags::format_as_octal);
+		CHECK(arr == array{ 8, 8 });
+		CHECK(arr[0].as_integer()->flags() == value_flags::format_as_octal);
+		CHECK(arr[1].as_integer()->flags() == value_flags::format_as_octal);
+	}
+
+	SECTION("resize")
+	{
+		arr.resize(2u, inserter{ array{ 1, 2 } });
+		CHECK(arr == array{ one_two, one_two });
+	}
+
+	SECTION("an lvalue inserter copies its value")
+	{
+		array source{ 1, 2 };
+		inserter ins{ std::move(source) };
+		const auto& const_ins = ins;
+
+		arr.push_back(ins);
+		arr.push_back(const_ins);
+		arr.push_back(std::move(const_ins));
+		arr.insert(arr.cend(), ins);
+		arr.insert(arr.cend(), size_t{ 2 }, ins);
+		CHECK(arr == array{ one_two, one_two, one_two, one_two, one_two, one_two });
+		CHECK(source == one_two);
+
+		arr.replace(arr.cbegin(), std::move(ins));
+		CHECK(arr == array{ one_two, one_two, one_two, one_two, one_two, one_two });
+		CHECK(source.empty());
+	}
+
+	SECTION("a range of inserters")
+	{
+		array source{ 1, 2 };
+		const inserter<array&> inserters[]{ { source }, { source } };
+		arr.insert(arr.cend(), std::begin(inserters), std::end(inserters));
+		CHECK(arr == array{ one_two, one_two });
+	}
+
+	SECTION("nodes and node_views")
+	{
+		const table src{ { "a", one_two } };
+		inserter node_ins{ *src.get("a") };
+		arr.push_back(node_ins);
+		arr.insert(arr.cend(), size_t{ 2 }, inserter{ src["a"] });
+		CHECK(arr == array{ one_two, one_two, one_two });
+	}
 }
 
 TEST_CASE("arrays - erasure")

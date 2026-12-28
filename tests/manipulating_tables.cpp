@@ -1004,6 +1004,20 @@ TEST_CASE("tables - an inserter holding a null node_view inserts nothing")
 	CHECK(tbl == table{ { "a", 1 } });
 }
 
+TEST_CASE("tables - an lvalue inserter copies its value")
+{
+	array source{ 1, 2 };
+	inserter ins{ std::move(source) };
+
+	table tbl{ { "a", ins } };
+	tbl.insert("b", ins);
+	tbl.insert_or_assign("a", ins);
+
+	const array one_two{ 1, 2 };
+	CHECK(tbl == table{ { "a", one_two }, { "b", one_two } });
+	CHECK(source == one_two);
+}
+
 TEST_CASE("tables - emplace")
 {
 	table tbl{ { "a", 1 } };

@@ -312,6 +312,7 @@ UTF-8 decoding is performed using a state machine based on Bjoern Hoehrmann's '[
 - **[@danielbodorin](https://github.com/danielbodorin)** - Fixed stack overflow from deeply nested arrays/inline tables
 - **[@davidstone](http://github.com/davidstone)** - Fixed bug in CMake for modules support
 - **[@DhirenTheHeadlights](https://github.com/DhirenTheHeadlights)** - Reported a bug
+- **[@edengilbertus](https://github.com/edengilbertus)** - Reported some bugs
 - **[@g4lb](https://github.com/g4lb)** - Sped up parsing of decimal numbers
 - **[@GiulioRomualdi](https://github.com/GiulioRomualdi)** - Added cmake+meson support
 - **[@jfsimoneau](https://github.com/jfsimoneau)** - Fixed a meson option

@@ -375,6 +375,99 @@ TEST_CASE("values - an integer compares with a floating-point number as numbers"
 	}
 }
 
+TEST_CASE("values - 64-bit integers compare with floats and with each other as numbers")
+{
+	static constexpr auto check_less = [](const auto& lower, const auto& higher)
+	{
+		CHECK(lower < higher);
+		CHECK(lower <= higher);
+		CHECK(!(lower > higher));
+		CHECK(!(lower >= higher));
+		CHECK(higher > lower);
+		CHECK(higher >= lower);
+		CHECK(!(higher < lower));
+		CHECK(!(higher <= lower));
+		CHECK_SYMMETRIC_INEQUAL(lower, higher);
+	};
+
+	static constexpr auto check_equal = [](const auto& lhs, const auto& rhs)
+	{
+		CHECK_SYMMETRIC_EQUAL(lhs, rhs);
+		CHECK_SYMMETRIC_RELOP(lhs, <=, rhs, true);
+		CHECK_SYMMETRIC_RELOP(lhs, >=, rhs, true);
+		CHECK_SYMMETRIC_RELOP(lhs, <, rhs, false);
+		CHECK_SYMMETRIC_RELOP(lhs, >, rhs, false);
+	};
+
+	static constexpr auto int64_lowest	 = (std::numeric_limits<int64_t>::min)();
+	static constexpr auto int64_highest	 = (std::numeric_limits<int64_t>::max)();
+	static constexpr auto uint64_highest = (std::numeric_limits<uint64_t>::max)();
+
+	SECTION("a float value and a signed integer")
+	{
+		const value<double> val{ 9007199254740992.0 };
+		check_equal(val, int64_t{ 9007199254740992 });
+		check_less(val, int64_t{ 9007199254740993 });
+		check_less(int64_t{ 9007199254740991 }, val);
+		check_equal(value<double>{ -9223372036854775808.0 }, int64_lowest);
+		check_less(int64_highest, value<double>{ 9223372036854775808.0 });
+		check_less(int64_t{ 1 }, value<double>{ 1.5 });
+		check_less(value<double>{ -1.5 }, int64_t{ -1 });
+	}
+
+	SECTION("a float value and an unsigned integer")
+	{
+		const value<double> val{ 9007199254740992.0 };
+		check_equal(val, uint64_t{ 9007199254740992u });
+		check_less(val, uint64_t{ 9007199254740993u });
+		check_equal(value<double>{ 9223372036854775808.0 }, uint64_t{ 9223372036854775808u });
+		check_less(value<double>{ 9223372036854775808.0 }, uint64_t{ 9223372036854775809u });
+		check_less(uint64_highest, value<double>{ 18446744073709551616.0 });
+		check_less(value<double>{ 18446744073709549568.0 }, uint64_highest);
+		check_less(value<double>{ -0.5 }, uint64_t{});
+		check_less(value<double>{ -1.0 }, uint64_highest);
+		check_equal(value<double>{ -0.0 }, uint64_t{});
+	}
+
+	SECTION("a float value that isn't finite")
+	{
+		const value<double> inf{ std::numeric_limits<double>::infinity() };
+		const value<double> negative_inf{ -std::numeric_limits<double>::infinity() };
+		check_less(int64_highest, inf);
+		check_less(uint64_highest, inf);
+		check_less(negative_inf, int64_lowest);
+		check_less(negative_inf, uint64_t{});
+
+		const value<double> nan{ std::numeric_limits<double>::quiet_NaN() };
+		CHECK_SYMMETRIC_INEQUAL(nan, int64_t{});
+		CHECK_SYMMETRIC_INEQUAL(nan, uint64_highest);
+		CHECK_SYMMETRIC_RELOP(nan, <, int64_t{}, false);
+		CHECK_SYMMETRIC_RELOP(nan, <=, int64_t{}, false);
+		CHECK_SYMMETRIC_RELOP(nan, >, uint64_highest, false);
+		CHECK_SYMMETRIC_RELOP(nan, >=, uint64_highest, false);
+	}
+
+	SECTION("an integer value and an unsigned integer")
+	{
+		check_less(value<int64_t>{ -1 }, uint64_highest);
+		check_less(value<int64_t>{ -1 }, uint64_t{});
+		check_less(value<int64_t>{ int64_lowest }, uint64_t{ 9223372036854775808u });
+		check_less(value<int64_t>{ int64_highest }, uint64_t{ 9223372036854775808u });
+		check_equal(value<int64_t>{ int64_highest }, uint64_t{ 9223372036854775807u });
+		check_equal(value<int64_t>{ 1 }, uint64_t{ 1 });
+		check_less(uint64_t{ 1 }, value<int64_t>{ 2 });
+	}
+
+	SECTION("narrower integers and bools")
+	{
+		check_equal(value<double>{ 1.0 }, 1);
+		check_equal(value<double>{ 1.0 }, 1u);
+		check_equal(value<double>{ 1.0 }, true);
+		check_less(value<double>{ 1.0 }, 2);
+		check_less(value<int64_t>{ -1 }, 1u);
+	}
+}
+
 TEST_CASE("nodes - value() int/float/bool conversions")
 {
 #define CHECK_VALUE_PASS(type, v) CHECK(n.value<type>() == static_cast<type>(v))

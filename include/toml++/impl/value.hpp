@@ -311,25 +311,40 @@ TOML_IMPL_NAMESPACE_START
 			return {};
 	}
 
-	// compares as numbers: converting either operand to the other's type can change its value
+	// integers that can change value when converted to int64_t or double
+	template <typename T, bool = std::is_integral_v<T>>
+	inline constexpr bool is_wide_integer = false;
 	template <typename T>
+	inline constexpr bool is_wide_integer<T, true> = sizeof(T) >= sizeof(int64_t);
+
+	template <typename ValueType, typename T>
+	inline constexpr bool needs_numeric_comparison =
+		(std::is_same_v<ValueType, int64_t> && (std::is_floating_point_v<T> || is_wide_integer<T>))
+		|| (std::is_same_v<ValueType, double> && is_wide_integer<T>);
+
+	// compares as numbers: converting either operand to the other's type can change its value
+	template <typename Int, typename Float>
 	TOML_CONST_GETTER
-	inline numeric_order compare_integer_with_float(int64_t lhs, T rhs) noexcept
+	inline numeric_order compare_integer_with_float(Int lhs, Float rhs) noexcept
 	{
-		static_assert(std::is_floating_point_v<T>);
+		static_assert(is_wide_integer<Int>);
+		static_assert(std::is_floating_point_v<Float>);
 
 		// a float16 can't hold 2^63
-		using wide			 = std::common_type_t<T, double>;
-		constexpr auto limit = static_cast<wide>(two_to_the_63);
-		const auto widened	 = static_cast<wide>(rhs);
+		using wide = std::common_type_t<Float, double>;
+
+		// the first value past the integer's range
+		constexpr auto limit  = static_cast<wide>(Int{ 1 } << (std::numeric_limits<Int>::digits - 1)) * wide{ 2 };
+		constexpr auto lowest = std::is_signed_v<Int> ? -limit : wide{};
+		const auto widened	  = static_cast<wide>(rhs);
 		if (widened >= limit)
 			return numeric_order::less;
-		if (widened < -limit)
+		if (widened < lowest)
 			return numeric_order::greater;
-		if (!(widened >= -limit))
+		if (!(widened >= lowest))
 			return numeric_order::unordered; // nan
 
-		const auto whole = static_cast<int64_t>(widened);
+		const auto whole = static_cast<Int>(widened);
 		if (lhs != whole)
 			return lhs < whole ? numeric_order::less : numeric_order::greater;
 
@@ -339,6 +354,41 @@ TOML_IMPL_NAMESPACE_START
 		if (fraction < wide{})
 			return numeric_order::greater;
 		return numeric_order::equal;
+	}
+
+	template <typename T>
+	TOML_CONST_GETTER
+	inline numeric_order compare_numbers(int64_t lhs, T rhs) noexcept
+	{
+		if constexpr (std::is_floating_point_v<T>)
+			return compare_integer_with_float(lhs, rhs);
+		else
+		{
+			static_assert(is_wide_integer<T>);
+
+			if constexpr (std::is_unsigned_v<T>)
+			{
+				if (lhs < 0)
+					return numeric_order::less;
+			}
+
+			const auto widened = static_cast<T>(lhs);
+			if (widened == rhs)
+				return numeric_order::equal;
+			return widened < rhs ? numeric_order::less : numeric_order::greater;
+		}
+	}
+
+	template <typename T>
+	TOML_CONST_GETTER
+	inline numeric_order compare_numbers(double lhs, T rhs) noexcept
+	{
+		const auto reversed = compare_integer_with_float(rhs, lhs);
+		if (reversed == numeric_order::less)
+			return numeric_order::greater;
+		if (reversed == numeric_order::greater)
+			return numeric_order::less;
+		return reversed;
 	}
 
 #if TOML_ENABLE_CHRONO
@@ -975,8 +1025,9 @@ TOML_NAMESPACE_START
 		/// \detail For floating-point values, a NaN equals any other NaN, so a table holding one still equals
 		/// 		itself. Otherwise floats compare as `double` does, so `-0.0` equals `0.0`.
 		///
-		/// 		An integer value compares with a floating-point operand as numbers, in this operator and in
-		/// 		the relational ones, so `toml::value<int64_t>{ 1 } == 1.5` is false.
+		/// 		Integers compare with floating-point numbers, and signed integers with unsigned ones, as numbers,
+		/// 		in this operator and in the relational ones. `toml::value<int64_t>{ 1 } == 1.5` is false, and so
+		/// 		is `toml::value<int64_t>{ -1 } == UINT64_MAX`.
 		TOML_PURE_GETTER
 		friend bool operator==(const value& lhs, value_arg rhs) noexcept
 		{
@@ -1075,91 +1126,72 @@ TOML_NAMESPACE_START
 
 		/// \cond
 
-		// an integer against a floating-point operand, which value_arg would truncate
+		// numeric operands that value_arg would round, truncate or wrap
 
-		TOML_CONSTRAINED_TEMPLATE((std::is_floating_point_v<T> && std::is_same_v<V, int64_t>),
-								  typename T,
-								  typename V = value_type)
+		TOML_CONSTRAINED_TEMPLATE((impl::needs_numeric_comparison<V, T>), typename T, typename V = value_type)
 		TOML_PURE_GETTER
 		friend bool operator==(const value& lhs, T rhs) noexcept
 		{
-			return impl::compare_integer_with_float(lhs.val_, rhs) == impl::numeric_order::equal;
+			return impl::compare_numbers(lhs.val_, rhs) == impl::numeric_order::equal;
 		}
 		TOML_ASYMMETRICAL_EQUALITY_OPS(const value&,
 									   T,
-									   TOML_CONSTRAINED_TEMPLATE((std::is_floating_point_v<T>
-																  && std::is_same_v<V, int64_t>),
+									   TOML_CONSTRAINED_TEMPLATE((impl::needs_numeric_comparison<V, T>),
 																 typename T,
 																 typename V = value_type));
 
-		TOML_CONSTRAINED_TEMPLATE((std::is_floating_point_v<T> && std::is_same_v<V, int64_t>),
-								  typename T,
-								  typename V = value_type)
+		TOML_CONSTRAINED_TEMPLATE((impl::needs_numeric_comparison<V, T>), typename T, typename V = value_type)
 		TOML_PURE_GETTER
 		friend bool operator<(const value& lhs, T rhs) noexcept
 		{
-			return impl::compare_integer_with_float(lhs.val_, rhs) == impl::numeric_order::less;
+			return impl::compare_numbers(lhs.val_, rhs) == impl::numeric_order::less;
 		}
 
-		TOML_CONSTRAINED_TEMPLATE((std::is_floating_point_v<T> && std::is_same_v<V, int64_t>),
-								  typename T,
-								  typename V = value_type)
+		TOML_CONSTRAINED_TEMPLATE((impl::needs_numeric_comparison<V, T>), typename T, typename V = value_type)
 		TOML_PURE_GETTER
 		friend bool operator<(T lhs, const value& rhs) noexcept
 		{
-			return impl::compare_integer_with_float(rhs.val_, lhs) == impl::numeric_order::greater;
+			return impl::compare_numbers(rhs.val_, lhs) == impl::numeric_order::greater;
 		}
 
-		TOML_CONSTRAINED_TEMPLATE((std::is_floating_point_v<T> && std::is_same_v<V, int64_t>),
-								  typename T,
-								  typename V = value_type)
+		TOML_CONSTRAINED_TEMPLATE((impl::needs_numeric_comparison<V, T>), typename T, typename V = value_type)
 		TOML_PURE_GETTER
 		friend bool operator<=(const value& lhs, T rhs) noexcept
 		{
-			const auto order = impl::compare_integer_with_float(lhs.val_, rhs);
+			const auto order = impl::compare_numbers(lhs.val_, rhs);
 			return order == impl::numeric_order::less || order == impl::numeric_order::equal;
 		}
 
-		TOML_CONSTRAINED_TEMPLATE((std::is_floating_point_v<T> && std::is_same_v<V, int64_t>),
-								  typename T,
-								  typename V = value_type)
+		TOML_CONSTRAINED_TEMPLATE((impl::needs_numeric_comparison<V, T>), typename T, typename V = value_type)
 		TOML_PURE_GETTER
 		friend bool operator<=(T lhs, const value& rhs) noexcept
 		{
-			const auto order = impl::compare_integer_with_float(rhs.val_, lhs);
+			const auto order = impl::compare_numbers(rhs.val_, lhs);
 			return order == impl::numeric_order::greater || order == impl::numeric_order::equal;
 		}
 
-		TOML_CONSTRAINED_TEMPLATE((std::is_floating_point_v<T> && std::is_same_v<V, int64_t>),
-								  typename T,
-								  typename V = value_type)
+		TOML_CONSTRAINED_TEMPLATE((impl::needs_numeric_comparison<V, T>), typename T, typename V = value_type)
 		TOML_PURE_GETTER
 		friend bool operator>(const value& lhs, T rhs) noexcept
 		{
 			return rhs < lhs;
 		}
 
-		TOML_CONSTRAINED_TEMPLATE((std::is_floating_point_v<T> && std::is_same_v<V, int64_t>),
-								  typename T,
-								  typename V = value_type)
+		TOML_CONSTRAINED_TEMPLATE((impl::needs_numeric_comparison<V, T>), typename T, typename V = value_type)
 		TOML_PURE_GETTER
 		friend bool operator>(T lhs, const value& rhs) noexcept
 		{
 			return rhs < lhs;
 		}
 
-		TOML_CONSTRAINED_TEMPLATE((std::is_floating_point_v<T> && std::is_same_v<V, int64_t>),
-								  typename T,
-								  typename V = value_type)
+		TOML_CONSTRAINED_TEMPLATE((impl::needs_numeric_comparison<V, T>), typename T, typename V = value_type)
 		TOML_PURE_GETTER
 		friend bool operator>=(const value& lhs, T rhs) noexcept
 		{
 			return rhs <= lhs;
 		}
 
-		TOML_CONSTRAINED_TEMPLATE((std::is_floating_point_v<T> && std::is_same_v<V, int64_t>),
-								  typename T,
-								  typename V = value_type)
+		TOML_CONSTRAINED_TEMPLATE((impl::needs_numeric_comparison<V, T>), typename T, typename V = value_type)
 		TOML_PURE_GETTER
 		friend bool operator>=(T lhs, const value& rhs) noexcept
 		{
