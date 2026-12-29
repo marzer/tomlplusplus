@@ -347,6 +347,7 @@ UTF-8 decoding is performed using a state machine based on Bjoern Hoehrmann's '[
 - **[@whiterabbit963](https://github.com/whiterabbit963)** - Fixed a bug with `value_or` conversions
 - **[@wissaaamm](https://github.com/wissaaamm)** - Fixed a YAML formatter bug and sped up JSON formatting
 - **[@ximion](https://github.com/ximion)** - Added support for installation with meson
+- **[@yatharthsing](https://github.com/yatharthsing)** - Fixed converting large floats to `uint64_t`
 - **[@yxshee](https://github.com/yxshee)** - Fixed a number of `std::chrono` conversion bugs
 - **[Grigory Gulyuk](https://github.com/BraindeadDogge)** - Sped up parsing of deeply nested values
 

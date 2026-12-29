@@ -283,6 +283,13 @@ TOML_IMPL_NAMESPACE_START
 		// float -> int
 		else if constexpr (is_natively_one_of<T, int64_t>)
 		{
+			// uint64_t can hold floats past the int64_t range, which are always whole numbers
+			if constexpr (!value_traits<T>::is_signed && sizeof(T) >= sizeof(uint64_t))
+			{
+				if (val >= two_to_the_63 && val < two_to_the_63 * 2.0)
+					return { static_cast<T>(val) };
+			}
+
 			if (fpclassify(val) == fp_class::ok && val >= -two_to_the_63 && val < two_to_the_63
 				&& static_cast<double>(static_cast<int64_t>(val)) == val)
 				return node_integer_cast<T>(static_cast<int64_t>(val));

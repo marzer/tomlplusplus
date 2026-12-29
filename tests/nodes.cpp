@@ -588,6 +588,28 @@ TEST_CASE("nodes - value() rejects floating-point values outside the range of in
 	check(-1e300, {});
 }
 
+TEST_CASE("nodes - value() converts floating-point values up to the range of uint64_t")
+{
+	const auto check = [](double d, optional<uint64_t> expected)
+	{
+		INFO("value: " << d);
+		const value<double> val{ d };
+		const node& n = val;
+		CHECK(n.value<uint64_t>() == expected);
+		CHECK(n.value_or(uint64_t{ 1 }) == expected.value_or(1u));
+	};
+	check(0.0, uint64_t{ 0 });
+	check(9223372036854774784.0, uint64_t{ 9223372036854774784u });
+	check(9223372036854775808.0, uint64_t{ 9223372036854775808u });
+	check(1e19, uint64_t{ 10000000000000000000u });
+	check(18446744073709549568.0, uint64_t{ 18446744073709549568u });
+	check(18446744073709551616.0, {});
+	check(0.5, {});
+	check(-1.0, {});
+	check(std::numeric_limits<double>::infinity(), {});
+	check(std::numeric_limits<double>::quiet_NaN(), {});
+}
+
 TEST_CASE("nodes - value_or() returns the value or the default")
 {
 	value<std::string> str{ "hello"sv };
