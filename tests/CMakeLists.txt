@@ -22,18 +22,18 @@ endif()
 foreach(
     locale IN ITEMS
     C
-    en_US.utf8
-    ja_JP.utf8
-    it_IT.utf8
-    tr_TR.utf8
-    fi_FI.utf8
-    fr_FR.utf8
-    zh_CN.utf8
-    de_DE.utf8
+    en_US.UTF-8
+    ja_JP.UTF-8
+    it_IT.UTF-8
+    tr_TR.UTF-8
+    fi_FI.UTF-8
+    fr_FR.UTF-8
+    zh_CN.UTF-8
+    de_DE.UTF-8
 )
   set(tomlplusplus_test_environment "LC_ALL=${locale}")
   if(tomlplusplus_COVERAGE)
-    list(APPEND tomlplusplus_test_environment "LLVM_PROFILE_FILE=${PROJECT_BINARY_DIR}/profiles/tests-%p.profraw")
+    list(APPEND tomlplusplus_test_environment "LLVM_PROFILE_FILE=${PROJECT_BINARY_DIR}/profiles/tests-${locale}.profraw")
   endif()
   add_test(
       NAME "tests.${locale}"
@@ -86,6 +86,20 @@ tomlplusplus_set_compile_options(tomlplusplus_toml_1_0_0_test)
 # header-only, since a compiled library parses TOML 1.1.0
 target_include_directories(tomlplusplus_toml_1_0_0_test PRIVATE "${PROJECT_SOURCE_DIR}/include")
 add_test(NAME toml_1_0_0_test COMMAND tomlplusplus_toml_1_0_0_test)
+
+# ---- TOML_ENABLE_PARSER=0 ----
+
+add_executable(tomlplusplus_no_parser_test no_parser.cpp)
+tomlplusplus_set_compile_options(tomlplusplus_no_parser_test)
+target_include_directories(tomlplusplus_no_parser_test PRIVATE "${PROJECT_SOURCE_DIR}/include")
+add_test(NAME no_parser_test COMMAND tomlplusplus_no_parser_test)
+
+# ---- TOML_ENABLE_FORMATTERS=0, custom optional and small number types ----
+
+add_executable(tomlplusplus_custom_types_test custom_types.cpp)
+tomlplusplus_set_compile_options(tomlplusplus_custom_types_test)
+target_include_directories(tomlplusplus_custom_types_test PRIVATE "${PROJECT_SOURCE_DIR}/include")
+add_test(NAME custom_types_test COMMAND tomlplusplus_custom_types_test)
 
 # ---- check-cmake ----
 

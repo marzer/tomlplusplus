@@ -6,22 +6,62 @@
 #include <cstdint>
 #include <string>
 #include <string_view>
-#include <utility>
 
-#include <toml++/toml.hpp>
+#include "checks.hpp"
 
-using namespace std::string_view_literals;
+using namespace fuzz;
 
 namespace
 {
-	// each half of the input is capped at this size; the .options max_len
-	// already bounds the combined input, this is just a defensive guard
 	constexpr std::size_t max_size = 4096;
 
-	[[gnu::noinline]] void exercise_path(std::string_view str)
+	// str() loses the '.' between an empty key and an index
+	bool has_empty_key_before_index(const toml::path& p)
 	{
-		toml::path p{ str };
+		for (std::size_t i = 1u; i < p.size(); i++)
+		{
+			const auto& previous = p[i - 1u];
+			if (p[i].type() == toml::path_component_type::array_index
+				&& previous.type() == toml::path_component_type::key && previous.key().empty())
+				return true;
+		}
+		return false;
+	}
 
+	[[gnu::noinline]] void check_printed_path(std::string_view str, const toml::path& p)
+	{
+		// a string that doesn't parse gives an empty path, which prints as an empty key
+		if (p.empty() || has_empty_key_before_index(p))
+			return;
+
+		const auto printed = p.str();
+		if (toml::path{ printed } != p)
+			fail("printed path parses to a different path"sv, str, printed);
+	}
+
+	[[gnu::noinline]] void check_subpaths(std::string_view str, const toml::path& p)
+	{
+		const auto n = p.size();
+		if (!n)
+			return;
+
+		for (const auto split : { std::size_t{}, std::size_t{ 1u }, n / 2u, n - 1u, n })
+		{
+			auto joined = p.subpath(0u, split);
+			joined += p.subpath(split, n - split);
+			if (joined != p || p.truncated(n - split) != p.subpath(0u, split)
+				|| p.leaf(n - split) != p.subpath(split, n - split))
+				fail("subpaths do not make up the whole path"sv, str, std::to_string(split));
+		}
+
+		auto joined = p.parent();
+		joined += p.leaf();
+		if (joined != p)
+			fail("parent and leaf do not make up the whole path"sv, str, joined.str());
+	}
+
+	[[gnu::noinline]] void exercise_path(std::string_view str, const toml::path& p)
+	{
 		// component introspection (type-checked before the typed accessors,
 		// which carry internal assumptions about the component type)
 		for (std::size_t i = 0u; i < p.size(); i++)
@@ -39,30 +79,19 @@ namespace
 			}
 		}
 
-		// derived paths (the API tolerates out-of-range values)
-		(void)p.str();
-		(void)p.empty();
-		const auto n = p.size();
-		(void)p.parent();
-		if (n)
-		{
-			(void)p.leaf(n);
-			(void)p.truncated(n - 1u);
-			for (std::size_t start = 0u; start < n; start++)
-				(void)p.subpath(start, n - start);
-		}
-
 		// composition and comparison
 		toml::path q = p;
 		q += str;
 		q.append(str);
 		q.prepend(str);
+		if (q.size() != p.size() * 4u)
+			fail("a path repeated four times has the wrong size"sv, str, q.str());
 		q.assign(str);
-		(void)(q == p);
-		(void)(q != p);
-		(void)q.str();
-		(void)q.size();
-		q.truncate(n);
+		if (q != p)
+			fail("an assigned path differs from a constructed one"sv, str, q.str());
+		q.truncate(p.size());
+		if (!q.empty())
+			fail("a fully truncated path is not empty"sv, str, q.str());
 		q.clear();
 
 		// component construction and comparison
@@ -74,50 +103,27 @@ namespace
 		(void)(key_component != index_component);
 	}
 
-	[[gnu::noinline]] void exercise_at_path(const toml::table& tbl, std::string_view str, const toml::path& p)
+	[[gnu::noinline]] void check_at_path(const toml::table& tbl, std::string_view str, const toml::path& p)
 	{
-		(void)tbl.at_path(str);
-		(void)toml::at_path(tbl, str);
-		(void)toml::at_path(tbl, p);
+		const auto* const from_path = toml::at_path(tbl, p).node();
+		if (tbl.at_path(p).node() != from_path)
+			fail("the member and free at_path() differ for a path"sv, str, {});
 
-		const auto n = p.size();
-		if (n > 1u)
-		{
-			(void)tbl.at_path(p.parent());
-			(void)tbl.at_path(p.subpath(0u, n - 1u));
-		}
-	}
+		// a string that doesn't parse selects nothing, and the empty path made from it selects the root
+		const auto* const from_string = toml::at_path(tbl, str).node();
+		if (from_string != (p.empty() ? nullptr : from_path))
+			fail("at_path() differs between a string and a path"sv, str, {});
+		if (tbl.at_path(str).node() != from_string)
+			fail("the member and free at_path() differ for a string"sv, str, {});
 
-	struct outcome
-	{
-		bool parsed = {};
-		toml::table table;
-	};
-
-	template <typename Source>
-	outcome parse(Source&& source)
-	{
-#if TOML_EXCEPTIONS
-		try
-		{
-			return { true, toml::parse(static_cast<Source&&>(source)) };
-		}
-		catch (const toml::parse_error&)
-		{
-			return {};
-		}
-#else
-		auto result = toml::parse(static_cast<Source&&>(source));
-		if (!result)
-			return {};
-		return { true, std::move(result).table() };
-#endif
+		if (!p.empty() && tbl.at_path(p.parent()).at_path(p.leaf()).node() != from_path)
+			fail("at_path() differs when it goes through the parent"sv, str, {});
 	}
 }
 
 extern "C" int LLVMFuzzerTestOneInput(const std::uint8_t* data, const std::size_t size)
 {
-	if (size > max_size * 2u)
+	if (size > max_size)
 		return 0;
 
 	// first NUL byte separates the path string from the TOML document
@@ -126,12 +132,15 @@ extern "C" int LLVMFuzzerTestOneInput(const std::uint8_t* data, const std::size_
 	const std::string_view path_str = input.substr(0u, sep == std::string_view::npos ? input.size() : sep);
 	const std::string_view doc_str	= sep == std::string_view::npos ? std::string_view{} : input.substr(sep + 1u);
 
-	exercise_path(path_str);
+	const toml::path path{ path_str };
+	exercise_path(path_str, path);
+	check_printed_path(path_str, path);
+	check_subpaths(path_str, path);
 
 	const auto doc = parse(doc_str);
-	if (!doc.parsed)
+	if (doc.error)
 		return 0;
 
-	exercise_at_path(doc.table, path_str, toml::path{ path_str });
+	check_at_path(doc.table, path_str, path);
 	return 0;
 }

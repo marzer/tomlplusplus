@@ -497,6 +497,28 @@ int main()
 		"a = 1.5\nb = 0.1000000000000000055511151231257827021181583404541015625\nc = 1e-400\n");
 #endif
 
+	{
+		toml::path path{ "a[2]" };
+		const std::string long_key(100u, 'x');
+		std::string_view outcome = "returned normally";
+		allocations				 = {};
+		failing_allocation		 = 1u;
+		try
+		{
+			path[1] = long_key;
+		}
+		catch (const std::bad_alloc&)
+		{
+			outcome = "threw std::bad_alloc";
+		}
+		failing_allocation = {};
+		if (outcome != "threw std::bad_alloc" || path != toml::path{ "a[2]" })
+		{
+			std::cerr << "failing to assign a key to a path_component: " << outcome << ", leaving " << path << "\n";
+			failures++;
+		}
+	}
+
 	const auto expect_both = [&](std::string_view source, bool from_file, std::string_view expected)
 	{
 		for (const auto& [setting, actual] : { std::pair{ "TOML_EXCEPTIONS=0", parse_returning(source, from_file) },

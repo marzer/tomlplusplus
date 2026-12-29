@@ -37,7 +37,7 @@ is_subproject = meson.is_subproject()
 cpp = meson.get_compiler('cpp')
 is_gcc = cpp.get_id() == 'gcc'
 is_clang = cpp.get_id() == 'clang'
-has_exceptions = get_option('cpp_eh') != 'none'
+has_exceptions = get_option('cpp_eh') != 'none' and '-fno-exceptions' not in get_option('cpp_args')
 unreleased_features = get_option('unreleased_features')
 
 build_tests = (get_option('build_tests') or is_devel) and not is_subproject

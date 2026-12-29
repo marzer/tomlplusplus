@@ -82,10 +82,12 @@ function(tomlplusplus_set_compile_options target)
     target_compile_options(
         "${target}" PRIVATE
         -ferror-limit=5
-        -fchar8_t
         -Wno-unused-command-line-argument
         -Wno-reserved-macro-identifier
     )
+    if(CMAKE_CXX_COMPILER_VERSION VERSION_GREATER_EQUAL 7)
+      target_compile_options("${target}" PRIVATE -fchar8_t)
+    endif()
     if(tomlplusplus_PEDANTIC)
       target_compile_options(
           "${target}" PRIVATE
@@ -113,9 +115,11 @@ function(tomlplusplus_set_compile_options target)
     target_compile_options(
         "${target}" PRIVATE
         -fmax-errors=5
-        -fchar8_t
         -Wno-init-list-lifetime
     )
+    if(CMAKE_CXX_COMPILER_VERSION VERSION_GREATER_EQUAL 9)
+      target_compile_options("${target}" PRIVATE -fchar8_t)
+    endif()
     if(tomlplusplus_PEDANTIC)
       target_compile_options(
           "${target}" PRIVATE

@@ -11,7 +11,6 @@ TOML_DISABLE_WARNINGS;
 #include <cmath>
 #include <cstring>
 #include <random>
-#include <tuple>
 #if defined(__SSE2__) || defined(_M_X64)
 #include <pmmintrin.h>
 #endif
@@ -20,20 +19,13 @@ TOML_ENABLE_WARNINGS;
 #if TOML_HAS_FLOAT_CHARCONV                                                                                            \
 	|| (defined(_LIBCPP_AVAILABILITY_HAS_TO_CHARS_FLOATING_POINT) && _LIBCPP_AVAILABILITY_HAS_TO_CHARS_FLOATING_POINT)
 #define HAS_FLOAT_TO_CHARS 1
+#include "reference_float.hpp"
 #else
 #define HAS_FLOAT_TO_CHARS 0
 #endif
 
 namespace
 {
-	template <typename T>
-	std::string streamed(const T& val)
-	{
-		std::ostringstream ss;
-		ss << val;
-		return std::move(ss).str();
-	}
-
 	template <typename T, typename... Args>
 	std::string printed(T val, Args&&... args)
 	{
@@ -63,49 +55,6 @@ namespace
 		return digits;
 	}
 
-#if HAS_FLOAT_TO_CHARS
-
-	template <typename T>
-	std::string reference_float(T val, bool relaxed)
-	{
-		std::string text = std::signbit(val) ? "-" : "";
-		val				 = std::abs(val);
-		if (val == T{})
-			return text + "0.0";
-
-		const auto scientific = [&](auto... precision)
-		{
-			char buf[64];
-			const auto str = std::string{ buf, std::to_chars(buf, buf + sizeof(buf), val, precision...).ptr };
-			const auto e   = str.find('e');
-			return std::pair{ str.substr(0, 1) + (e > 1u ? str.substr(2u, e - 2u) : ""s),
-							  std::stoi(str.substr(e + 1u)) };
-		};
-
-		auto [digits, exponent] = scientific(std::chars_format::scientific);
-		if (relaxed && digits.length() > 6u)
-			std::tie(digits, exponent) = scientific(std::chars_format::scientific, 5);
-		while (digits.length() > 1u && digits.back() == '0')
-			digits.pop_back();
-
-		if (exponent < -4 || exponent >= (relaxed ? 6 : 16))
-		{
-			text += digits.substr(0, 1);
-			if (digits.length() > 1u)
-				text += "." + digits.substr(1);
-			const auto magnitude = std::to_string(exponent < 0 ? -exponent : exponent);
-			return text + (exponent < 0 ? "e-" : "e+") + (magnitude.length() < 2u ? "0" : "") + magnitude;
-		}
-		if (exponent < 0)
-			return text + "0." + std::string(static_cast<size_t>(-exponent - 1), '0') + digits;
-
-		const auto whole = static_cast<size_t>(exponent) + 1u;
-		if (digits.length() <= whole)
-			return text + digits + std::string(whole - digits.length(), '0') + ".0";
-		return text + digits.substr(0, whole) + "." + digits.substr(whole);
-	}
-
-#endif
 }
 
 TEST_CASE("printing - nodes use the toml formatter")
@@ -318,25 +267,45 @@ TEMPLATE_TEST_CASE("printing - floating-point", "", float, double)
 #endif
 }
 
-#if !TOML_FLOAT_CHARCONV && (defined(__SSE2__) || defined(_M_X64))
+#if defined(__SSE2__) || defined(_M_X64)
 
-TEST_CASE("printing - subnormals with denormals-are-zero set")
+TEMPLATE_TEST_CASE("printing - subnormals with denormals-are-zero set", "", float, double)
 {
-	using limits = std::numeric_limits<double>;
+	using limits = std::numeric_limits<TestType>;
 
-	for (const auto val : { limits::denorm_min(), std::nextafter((limits::min)(), 0.0) })
+	const auto check = [](const auto& print)
 	{
-		const auto node		= toml::value{ val };
-		const auto expected = streamed(node);
+		const auto expected = print();
 		const auto csr		= _mm_getcsr();
 		_MM_SET_DENORMALS_ZERO_MODE(_MM_DENORMALS_ZERO_ON);
 		_MM_SET_FLUSH_ZERO_MODE(_MM_FLUSH_ZERO_ON);
 		const auto before = _mm_getcsr();
-		const auto str	  = streamed(node);
+		const auto str	  = print();
 		const auto after  = _mm_getcsr();
 		_mm_setcsr(csr);
 		CHECK(str == expected);
 		CHECK(after == before);
+	};
+
+	for (const auto val : { limits::denorm_min(), -limits::denorm_min(), std::nextafter((limits::min)(), TestType{}) })
+	{
+		check([&] { return printed(val); });
+		check([&] { return printed(val, value_flags::none, true); });
+	}
+
+	if constexpr (std::is_same_v<TestType, double>)
+	{
+		// 15 elements of 8 columns wrap, and would fit if they were counted as 0.0
+		toml::array arr;
+		arr.resize(15u, limits::denorm_min());
+		check([&] { return streamed(arr); });
+		check(
+			[&]
+			{
+				std::ostringstream ss;
+				ss << toml::yaml_formatter{ arr };
+				return ss.str();
+			});
 	}
 }
 

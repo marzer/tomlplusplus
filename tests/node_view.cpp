@@ -11,14 +11,6 @@ namespace
 	constexpr toml::time sample_time{ 3, 4, 5 };
 	constexpr date_time sample_date_time{ sample_date, sample_time };
 
-	template <typename T>
-	std::string printed(const T& obj)
-	{
-		std::ostringstream ss;
-		ss << obj;
-		return std::move(ss).str();
-	}
-
 	table make_sample_table()
 	{
 		return table{ { "str"sv, "hello"sv },
@@ -92,7 +84,7 @@ namespace
 		CHECK(calls == 0);
 		CHECK(view.visit(returner) == 0);
 
-		CHECK(printed(view).empty());
+		CHECK(streamed(view).empty());
 	}
 
 	template <typename View>
@@ -424,23 +416,23 @@ TEST_CASE("node_view - documented example")
 #endif
 	table& tbl = res;
 
-	CHECK(printed(tbl["title"]) == "'my hardware store'"sv);
-	CHECK(printed(tbl["products"][0]["name"]) == "'Hammer'"sv);
-	CHECK(printed(tbl["products"][0]["keywords"]) == "[ 'hammer', 'construction', 'build' ]"sv);
-	CHECK(printed(tbl["products"][0]["keywords"][2]) == "'build'"sv);
+	CHECK(streamed(tbl["title"]) == "'my hardware store'"sv);
+	CHECK(streamed(tbl["products"][0]["name"]) == "'Hammer'"sv);
+	CHECK(streamed(tbl["products"][0]["keywords"]) == "[ 'hammer', 'construction', 'build' ]"sv);
+	CHECK(streamed(tbl["products"][0]["keywords"][2]) == "'build'"sv);
 
 	tbl["products"][0]["keywords"].as_array()->push_back("heavy");
-	CHECK(printed(tbl["products"][0]["keywords"]) == "[ 'hammer', 'construction', 'build', 'heavy' ]"sv);
+	CHECK(streamed(tbl["products"][0]["keywords"]) == "[ 'hammer', 'construction', 'build', 'heavy' ]"sv);
 	CHECK(!tbl["products"][2]);
-	CHECK(printed(tbl["products"][2]).empty());
+	CHECK(streamed(tbl["products"][2]).empty());
 }
 
 TEST_CASE("node_view - printing writes the viewed node")
 {
 	auto tbl = make_sample_table();
-	CHECK(printed(tbl["str"]) == "'hello'"sv);
-	CHECK(printed(tbl["int"]) == "42"sv);
-	CHECK(printed(tbl["arr"]) == "[ 1, 2 ]"sv);
-	CHECK(printed(std::as_const(tbl)["date"]) == "2024-01-02"sv);
-	CHECK(printed(tbl["missing"]).empty());
+	CHECK(streamed(tbl["str"]) == "'hello'"sv);
+	CHECK(streamed(tbl["int"]) == "42"sv);
+	CHECK(streamed(tbl["arr"]) == "[ 1, 2 ]"sv);
+	CHECK(streamed(std::as_const(tbl)["date"]) == "2024-01-02"sv);
+	CHECK(streamed(tbl["missing"]).empty());
 }

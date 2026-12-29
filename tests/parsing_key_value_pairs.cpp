@@ -291,7 +291,7 @@ TEST_CASE("parsing - key-value pairs (string keys, quoting)")
 		a = to do
 		b = todo
 	)"sv,
-						"2:8: Error while parsing boolean: expected 'true', saw 'to'"sv);
+						"2:7: Error while parsing value: could not determine value type"sv);
 
 	// different quotes, fail duplicate keys
 	parsing_should_fail(FILE_LINE_ARGS,
@@ -789,18 +789,8 @@ TEST_CASE("parsing - key-value pairs (every ascii byte in a bare key)")
 			continue;
 		}
 
-#if TOML_EXCEPTIONS
-		try
-		{
-			const auto tbl = toml::parse(doc);
-			CHECK(tbl != expected);
-		}
-		catch (const parse_error&)
-		{}
-#else
-		if (auto result = toml::parse(doc))
-			CHECK(result.table() != expected);
-#endif
+		if (const auto tbl = parse_quietly(doc))
+			CHECK(*tbl != expected);
 	}
 }
 
@@ -814,19 +804,19 @@ TEST_CASE("parsing - key-value pairs (redefined keys written with whitespace)")
 						"2:1: Error while parsing key-value pair: cannot redefine existing integer 'a.b'"sv);
 	parsing_should_fail(FILE_LINE_ARGS,
 						"\"a\" . b = 1\n\"a\" . b = 2"sv,
-						R"(2:1: Error while parsing key-value pair: cannot redefine existing integer '"a" .b')"sv);
+						R"(2:1: Error while parsing key-value pair: cannot redefine existing integer '"a".b')"sv);
 	parsing_should_fail(FILE_LINE_ARGS,
 						"a\t.\t\"b c\" = 1\na\t.\t\"b c\" = 2"sv,
 						R"(2:1: Error while parsing key-value pair: cannot redefine existing integer 'a."b c"')"sv);
 	parsing_should_fail(FILE_LINE_ARGS,
 						"a . 'b\tc' . d = 1\na . 'b\tc' . d = 2"sv,
-						"2:1: Error while parsing key-value pair: cannot redefine existing integer 'a.'b\tc' .d'"sv);
+						"2:1: Error while parsing key-value pair: cannot redefine existing integer 'a.'b\tc'.d'"sv);
 	parsing_should_fail(FILE_LINE_ARGS,
 						"\"a\"  .  \"b\"\t= 1\n\"a\"  .  \"b\"\t= 2"sv,
-						R"(2:1: Error while parsing key-value pair: cannot redefine existing integer '"a" ."b"')"sv);
+						R"(2:1: Error while parsing key-value pair: cannot redefine existing integer '"a"."b"')"sv);
 	parsing_should_fail(FILE_LINE_ARGS,
 						"x = { \"k  y\" . z = 1, \"k  y\" . z = 2 }"sv,
-						R"(1:23: Error while parsing key-value pair: cannot redefine existing integer '"k  y" .z')"sv);
+						R"(1:23: Error while parsing key-value pair: cannot redefine existing integer '"k  y".z')"sv);
 	parsing_should_fail(FILE_LINE_ARGS,
 						"[ a . \"b c\" ]\n[ a . \"b c\" ]"sv,
 						R"(2:1: Error while parsing table header: cannot redefine existing table 'a."b c"')"sv);
@@ -835,4 +825,28 @@ TEST_CASE("parsing - key-value pairs (redefined keys written with whitespace)")
 	parsing_should_fail(FILE_LINE_ARGS,
 						key + std::string(40u, ' ') + "= 1\n" + key + " = 2",
 						"2:1: Error while parsing key-value pair: cannot redefine existing integer '" + key + "'");
+}
+
+TEST_CASE("parsing - key-value pairs (redefined keys written with escape sequences)")
+{
+	parsing_should_fail(
+		FILE_LINE_ARGS,
+		R"("a\tb\u000A" . 'c\d' = 1
+"\u0061\tb\n" . 'c\d' = 2)"sv,
+		R"(2:1: Error while parsing key-value pair: cannot redefine existing integer '"\u0061\tb\n".'c\d'')"sv);
+	parsing_should_fail(FILE_LINE_ARGS,
+						"[a.\"\\\"\\\\\"]\n[a.\"\\\"\\\\\"]"sv,
+						R"(2:1: Error while parsing table header: cannot redefine existing table 'a."\"\\"')"sv);
+
+	// a stream is read through a 256-byte window
+	for (const size_t length : { 200_sz, 250_sz, 256_sz, 400_sz })
+	{
+		INFO("a key of " << length << " bytes");
+		const std::string tail(length, 'b');
+		const auto escaped = R"("\u0061)" + tail + '"';
+		parsing_should_fail(FILE_LINE_ARGS,
+							"a" + tail + " = 1\n" + escaped + " = 2",
+							"2:1: Error while parsing key-value pair: cannot redefine existing integer '" + escaped
+								+ "'");
+	}
 }

@@ -6,35 +6,6 @@
 #include "tests.hpp"
 TOML_DISABLE_SPAM_WARNINGS;
 
-namespace
-{
-	template <typename T>
-	void check_ordering(const T& lhs, const T& rhs, int expected)
-	{
-		INFO(lhs << " vs " << rhs);
-		CHECK((lhs == rhs) == (expected == 0));
-		CHECK((lhs != rhs) == (expected != 0));
-		CHECK((lhs < rhs) == (expected < 0));
-		CHECK((lhs <= rhs) == (expected <= 0));
-		CHECK((lhs > rhs) == (expected > 0));
-		CHECK((lhs >= rhs) == (expected >= 0));
-		CHECK((rhs == lhs) == (expected == 0));
-		CHECK((rhs != lhs) == (expected != 0));
-		CHECK((rhs < lhs) == (expected > 0));
-		CHECK((rhs <= lhs) == (expected >= 0));
-		CHECK((rhs > lhs) == (expected < 0));
-		CHECK((rhs >= lhs) == (expected <= 0));
-	}
-
-	template <typename T>
-	std::string streamed(const T& val)
-	{
-		std::ostringstream ss;
-		ss << val;
-		return std::move(ss).str();
-	}
-}
-
 TEST_CASE("dates - construction")
 {
 	constexpr date d{ 1987, 3, 16 };
@@ -208,6 +179,8 @@ TEST_CASE("time offsets - construction")
 		CHECK(time_offset{ 2u, 30u }.minutes == 150);
 		CHECK(time_offset{ static_cast<int8_t>(-2), static_cast<uint8_t>(30) }.minutes == -90);
 		CHECK(time_offset{ -5ll, static_cast<short>(-45) }.minutes == -345);
+		CHECK(time_offset{ uint8_t{ 0 }, uint8_t{ 150 } }.minutes == 150);
+		CHECK(time_offset{ uint8_t{ 1 }, uint8_t{ 255 } }.minutes == 315);
 	}
 }
 
@@ -383,6 +356,11 @@ TEST_CASE("dates - std::chrono conversion")
 	static_assert(date{ year{ 1987 } / 3 / 16 } == date{ 1987, 3, 16 });
 	static_assert(date{ year{ 1987 }, month{ 3 }, day{ 16 } } == date{ 1987, 3, 16 });
 	static_assert(date{ 1987, 3, 16 }.to_chrono() == year{ 1987 } / 3 / 16);
+
+	// std::chrono::year ends at 32767
+	static_assert(date{ 32767, 12, 31 }.to_chrono() == year{ 32767 } / 12 / 31);
+	static_assert(!date{ 32768, 1, 1 }.to_chrono().ok());
+	static_assert(!date{ 65535, 12, 31 }.to_chrono().ok());
 }
 
 TEST_CASE("times - std::chrono conversion")
@@ -503,6 +481,10 @@ TEST_CASE("date-times - std::chrono conversion")
 		CHECK(date_time{ date{ 1600, 1, 1 } }.to_chrono<seconds>());
 		CHECK(!date_time{ date{ 1600, 1, 1 } }.to_chrono());
 
+		CHECK(date_time{ date{ 32767, 12, 31 } }.to_chrono<seconds>() == local_days{ year{ 32767 } / 12 / 31 });
+		CHECK(!date_time{ date{ 32768, 1, 1 } }.to_chrono<seconds>());
+		CHECK(!date_time{ date{ 65535, 12, 31 } }.to_chrono<seconds>());
+
 		using narrow_seconds = duration<int32_t>;
 		CHECK(date_time{ date{ 2038, 1, 19 }, toml::time{ 3, 14, 7 } }.to_chrono<narrow_seconds>());
 		CHECK(!date_time{ date{ 2038, 1, 19 }, toml::time{ 3, 14, 8 } }.to_chrono<narrow_seconds>());
@@ -552,6 +534,29 @@ TEST_CASE("date-times - std::chrono conversion")
 		CHECK(!date_time{ date{ 1970, 1, 1 }, toml::time{ 0, 1, 16, 800000000 } }.to_chrono<narrow_three_fifths>());
 		CHECK(!date_time{ date{ 1970, 1, 1 }, toml::time{ 0, 1, 17 } }.to_chrono<narrow_three_fifths>());
 	}
+
+#ifdef TOML_INT128
+	SECTION("128-bit durations")
+	{
+		const date_time before_epoch{ date{ 1969, 12, 31 }, toml::time{ 23, 59, 59 } };
+		const date_time after_epoch{ date{ 2024, 1, 2 }, toml::time{ 3, 4, 5 } };
+		const auto count = [](const auto& result) { return result.value().time_since_epoch().count(); };
+
+		using signed_ns = duration<TOML_INT128, std::nano>;
+		CHECK((count(before_epoch.to_chrono<signed_ns>()) == -1000000000));
+		CHECK((count(date_time{ date{ 1, 1, 1 } }.to_chrono<signed_ns>()) == TOML_INT128{ -62135596800 } * 1000000000));
+
+		using signed_ps = duration<TOML_INT128, std::pico>;
+		CHECK((count(after_epoch.to_chrono<signed_ps>()) == TOML_INT128{ 1704164645 } * 1000000000000));
+
+		using signed_minutes = duration<TOML_INT128, minutes::period>;
+		CHECK((count(before_epoch.to_chrono<signed_minutes>()) == -1));
+
+		using unsigned_ps = duration<TOML_UINT128, std::pico>;
+		CHECK((count(after_epoch.to_chrono<unsigned_ps>()) == TOML_UINT128{ 1704164645 } * 1000000000000u));
+		CHECK(!before_epoch.to_chrono<unsigned_ps>());
+	}
+#endif
 
 	SECTION("coarse and non-day-dividing durations")
 	{

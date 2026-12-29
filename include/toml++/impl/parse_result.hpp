@@ -52,75 +52,55 @@ TOML_NAMESPACE_START
 	class parse_result
 	{
 	  private:
-		struct storage_t
+		union
 		{
-			static constexpr size_t size =
-				(sizeof(toml::table) < sizeof(parse_error) ? sizeof(parse_error) : sizeof(toml::table));
-			static constexpr size_t align =
-				(alignof(toml::table) < alignof(parse_error) ? alignof(parse_error) : alignof(toml::table));
-
-			alignas(align) unsigned char bytes[size];
+			toml::table table_;
+			parse_error error_;
 		};
-
-		storage_t storage_;
 		bool err_;
 
-		template <typename Type>
-		TOML_NODISCARD
-		TOML_ALWAYS_INLINE
-		static Type* get_as(storage_t& s) noexcept
+		void construct_from(parse_result&& res) noexcept
 		{
-			return TOML_LAUNDER(reinterpret_cast<Type*>(s.bytes));
-		}
-
-		template <typename Type>
-		TOML_NODISCARD
-		TOML_ALWAYS_INLINE
-		static const Type* get_as(const storage_t& s) noexcept
-		{
-			return TOML_LAUNDER(reinterpret_cast<const Type*>(s.bytes));
+			err_ = res.err_;
+			if (err_)
+				::new (static_cast<void*>(&error_)) parse_error{ std::move(res).error() };
+			else
+				::new (static_cast<void*>(&table_)) toml::table{ std::move(res).table() };
 		}
 
 		void destroy() noexcept
 		{
 			if (err_)
-				get_as<parse_error>(storage_)->~parse_error();
+				error_.~parse_error();
 			else
-				get_as<toml::table>(storage_)->~table();
+				table_.~table();
 		}
 
 	  public:
 		/// \brief Default constructs an 'error' result.
 		TOML_NODISCARD_CTOR
 		parse_result() noexcept //
-			: err_{ true }
-		{
-			::new (static_cast<void*>(storage_.bytes)) parse_error{ std::string{}, source_region{} };
-		}
+			: error_{ std::string{}, source_region{} },
+			  err_{ true }
+		{}
 
 		TOML_NODISCARD_CTOR
 		explicit parse_result(toml::table&& tbl) noexcept //
-			: err_{ false }
-		{
-			::new (static_cast<void*>(storage_.bytes)) toml::table{ std::move(tbl) };
-		}
+			: table_{ std::move(tbl) },
+			  err_{ false }
+		{}
 
 		TOML_NODISCARD_CTOR
 		explicit parse_result(parse_error&& err) noexcept //
-			: err_{ true }
-		{
-			::new (static_cast<void*>(storage_.bytes)) parse_error{ std::move(err) };
-		}
+			: error_{ std::move(err) },
+			  err_{ true }
+		{}
 
 		/// \brief	Move constructor.
 		TOML_NODISCARD_CTOR
-		parse_result(parse_result&& res) noexcept //
-			: err_{ res.err_ }
+		parse_result(parse_result&& res) noexcept
 		{
-			if (err_)
-				::new (static_cast<void*>(storage_.bytes)) parse_error{ std::move(res).error() };
-			else
-				::new (static_cast<void*>(storage_.bytes)) toml::table{ std::move(res).table() };
+			construct_from(std::move(res));
 		}
 
 		/// \brief	Move-assignment operator.
@@ -129,11 +109,7 @@ TOML_NAMESPACE_START
 			if (err_ != rhs.err_)
 			{
 				destroy();
-				err_ = rhs.err_;
-				if (err_)
-					::new (static_cast<void*>(storage_.bytes)) parse_error{ std::move(rhs).error() };
-				else
-					::new (static_cast<void*>(storage_.bytes)) toml::table{ std::move(rhs).table() };
+				construct_from(std::move(rhs));
 			}
 			else
 			{
@@ -187,7 +163,7 @@ TOML_NAMESPACE_START
 		toml::table& table() & noexcept
 		{
 			TOML_ASSERT_ASSUME(!err_);
-			return *get_as<toml::table>(storage_);
+			return table_;
 		}
 
 		/// \brief	Returns the internal toml::table (rvalue overload).
@@ -195,7 +171,7 @@ TOML_NAMESPACE_START
 		toml::table&& table() && noexcept
 		{
 			TOML_ASSERT_ASSUME(!err_);
-			return static_cast<toml::table&&>(*get_as<toml::table>(storage_));
+			return static_cast<toml::table&&>(table_);
 		}
 
 		/// \brief	Returns the internal toml::table (const lvalue overload).
@@ -203,7 +179,7 @@ TOML_NAMESPACE_START
 		const toml::table& table() const& noexcept
 		{
 			TOML_ASSERT_ASSUME(!err_);
-			return *get_as<const toml::table>(storage_);
+			return table_;
 		}
 
 		/// \brief	Returns the internal toml::table.
@@ -239,7 +215,7 @@ TOML_NAMESPACE_START
 		parse_error& error() & noexcept
 		{
 			TOML_ASSERT_ASSUME(err_);
-			return *get_as<parse_error>(storage_);
+			return error_;
 		}
 
 		/// \brief	Returns the internal toml::parse_error (rvalue overload).
@@ -247,7 +223,7 @@ TOML_NAMESPACE_START
 		parse_error&& error() && noexcept
 		{
 			TOML_ASSERT_ASSUME(err_);
-			return static_cast<parse_error&&>(*get_as<parse_error>(storage_));
+			return static_cast<parse_error&&>(error_);
 		}
 
 		/// \brief	Returns the internal toml::parse_error (const lvalue overload).
@@ -255,7 +231,7 @@ TOML_NAMESPACE_START
 		const parse_error& error() const& noexcept
 		{
 			TOML_ASSERT_ASSUME(err_);
-			return *get_as<const parse_error>(storage_);
+			return error_;
 		}
 
 		/// \brief	Returns the internal toml::parse_error.

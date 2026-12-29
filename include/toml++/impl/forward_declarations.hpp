@@ -418,9 +418,6 @@ TOML_IMPL_NAMESPACE_START
 	template <typename T>
 	using remove_cvref = std::remove_cv_t<std::remove_reference_t<T>>;
 
-	template <typename... T>
-	using common_signed_type = std::common_type_t<std::make_signed_t<T>...>;
-
 	template <typename T, typename... U>
 	inline constexpr bool is_one_of = (false || ... || std::is_same_v<T, U>);
 
@@ -1155,15 +1152,46 @@ TOML_IMPL_NAMESPACE_START
 	template <typename T>
 	inline constexpr node_type node_type_of = node_type_getter<unwrap_node<remove_cvref<T>>>::value;
 
+	// give these a struct as the Trait, because compilers expand an alias again at each use
+	template <typename... T>
+	struct type_list
+	{
+		// true if Trait<Func, Container, T>::value is true for at least one T; inherits from the first of those traits
+		template <template <typename, typename, typename> typename Trait, typename Func, typename Container>
+		using any_of = std::disjunction<Trait<Func, Container, T>...>;
+
+		// true if Trait<Func, Container, T>::value is true for every T
+		template <template <typename, typename, typename> typename Trait, typename Func, typename Container>
+		using all_of = std::conjunction<Trait<Func, Container, T>...>;
+	};
+
+	using node_types = type_list<table, array, std::string, int64_t, double, bool, date, time, date_time>;
+
 	template <typename T, typename ConvertFrom>
 	inline constexpr bool is_constructible_or_convertible = std::is_constructible_v<T, ConvertFrom> //
 														 || std::is_convertible_v<ConvertFrom, T>;
+
+	// for T{}, or for nothing at all when T is void
+	template <typename T>
+	inline constexpr bool is_void_or_nothrow_default_constructible =
+		std::is_void_v<T> || std::is_nothrow_default_constructible_v<T>;
+
+	template <typename Func, typename... Args>
+	struct for_each_call_is_nothrow
+	{
+		using return_type = std::invoke_result_t<Func, Args...>;
+
+		static constexpr bool value = std::is_nothrow_invocable_v<Func, Args...>
+								   && (std::is_nothrow_constructible_v<bool, return_type>
+									   || !is_constructible_or_convertible<bool, return_type>);
+	};
 
 	// calls a for_each() visitor; false means it returned something that converts to false, to stop the loop
 	template <typename Func, typename... Args>
 	TOML_NODISCARD
 	TOML_ALWAYS_INLINE
-	bool for_each_keep_going(Func && visitor, Args && ... args) noexcept(std::is_nothrow_invocable_v<Func&&, Args&&...>)
+	bool for_each_keep_going(Func && visitor,
+							 Args && ... args) noexcept(for_each_call_is_nothrow<Func&&, Args&&...>::value)
 	{
 		using return_type = decltype(static_cast<Func&&>(visitor)(static_cast<Args&&>(args)...));
 
@@ -1338,16 +1366,8 @@ TOML_IMPL_NAMESPACE_START
 	{
 		return __builtin_ldexp(x, exp);
 	}
-
-	template <typename T>
-	TOML_CONST_INLINE_GETTER
-	bool signbit(T x) noexcept
-	{
-		return __builtin_signbit(x);
-	}
 #else
 	using std::ldexp;
-	using std::signbit;
 #endif
 
 	// printf, strtod and libc++'s from_chars follow the rounding mode, and strtod can trap with exceptions unmasked.

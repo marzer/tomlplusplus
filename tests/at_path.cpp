@@ -116,10 +116,13 @@ TEST_CASE("at_path")
 		CHECK(tbl["b"][2]["c"]);
 		CHECK(tbl["b"][2]["c"] == arr.at_path("[2].c"));
 		CHECK(tbl["b"][2]["c"] == arr.at_path("[2]   \t.c")); // whitespace is allowed after indexers
+
+		CHECK(!arr.at_path("[3].missing.component"));
 	}
 
 	SECTION("paths that do not resolve")
 	{
+		CHECK(!at_path(tbl, "has.missing.component"));
 		CHECK(!at_path(tbl, "z"));
 		CHECK(!at_path(tbl, "d.z"));
 		CHECK(!at_path(tbl, "a.b"));

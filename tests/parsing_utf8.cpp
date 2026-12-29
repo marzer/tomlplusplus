@@ -126,6 +126,26 @@ TEST_CASE("parsing - utf-8 (three- and four-byte sequences)")
 	}
 }
 
+TEST_CASE("parsing - utf-8 (sequences anywhere in a long text)")
+{
+	const std::string after(40u, 'x');
+	std::string before;
+	for (size_t i = 0; i < 40u; i++)
+	{
+		valid_in_string(before + "\xF0\x9F\x98\x80" + after);
+
+		for (const auto seq : { "\xFF"sv, "\x80"sv, "\xE2\x82"sv, "\xED\xA0\x80"sv, "\xF0\x9F\x98"sv })
+		{
+			INFO("sequence " << hex(seq) << " after " << i << " characters");
+			parsing_should_fail(FILE_LINE_ARGS,
+								std::string{ doc_prefix }.append(before).append(seq).append(after).append("\""),
+								"2:" + std::to_string(i + 6u) + ": Encountered invalid UTF-8 sequence");
+		}
+
+		before += i % 3u ? "x" : "\xE2\x82\xAC";
+	}
+}
+
 TEST_CASE("parsing - utf-8 (the first error in the document wins)")
 {
 	static constexpr auto no_type = "1:5: Error while parsing value: could not determine value type"sv;

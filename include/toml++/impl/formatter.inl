@@ -19,6 +19,7 @@
 #include "array.hpp"
 #include "unicode.hpp"
 #include "parse_result.hpp"
+#include "simd.hpp"
 TOML_DISABLE_WARNINGS;
 #include <ostream>
 TOML_ENABLE_WARNINGS;
@@ -84,6 +85,20 @@ TOML_IMPL_NAMESPACE_START
 				flush_and_write(str);
 		}
 
+		void write_quoted(std::string_view str, char quot)
+		{
+			if TOML_UNLIKELY(str.length() + 2u > sizeof(chars_) - length_)
+			{
+				write(quot);
+				write(str);
+				write(quot);
+				return;
+			}
+			chars_[length_++] = quot;
+			append(str);
+			chars_[length_++] = quot;
+		}
+
 		void flush()
 		{
 			const auto length = length_;
@@ -91,6 +106,21 @@ TOML_IMPL_NAMESPACE_START
 				return;
 			length_ = {};
 			formatter_.stream_->write(chars_, static_cast<std::streamsize>(length));
+		}
+
+		// a separate function, so that chars_ doesn't add 4 KB to the stack frame of formatter::print_string()
+		TOML_NEVER_INLINE
+		TOML_ATTR(cold)
+		static void print_string(formatter& f,
+								 std::string_view str,
+								 bool allow_multi_line,
+								 bool allow_bare,
+								 bool allow_literal_whitespace,
+								 string_dialect dialect)
+		{
+			formatter_buffer buffer{ f };
+			f.print_string(str, allow_multi_line, allow_bare, allow_literal_whitespace, dialect);
+			buffer.flush();
 		}
 
 		TOML_DELETE_DEFAULTS(formatter_buffer);
@@ -105,9 +135,7 @@ TOML_IMPL_NAMESPACE_START
 		single_quotes = 1u << 3,
 		non_bare	  = 1u << 4, // anything not satisfying "is bare key character"
 		non_ascii	  = 1u << 5, // any codepoint >= 128
-		malformed	  = 1u << 6, // not valid utf-8
-
-		all = (malformed << 1u) - 1u
+		malformed	  = 1u << 6	 // not valid utf-8
 	};
 	TOML_MAKE_FLAGS(formatted_string_traits);
 }
@@ -161,6 +189,30 @@ TOML_ANON_NAMESPACE_START
 		return !!(allowed & required) ? format : value_flags{};
 	}
 
+	// passes the characters of the integer to put, last to first
+	template <typename Func>
+	TOML_INTERNAL_LINKAGE
+	void for_each_integer_char(const value<int64_t>& val, format_flags allowed, Func&& put) noexcept
+	{
+		const auto format = printed_integer_format(*val, val.flags(), allowed);
+		auto magnitude	  = static_cast<unsigned long long>(*val);
+		if (*val < 0)
+			magnitude = 0u - magnitude;
+
+		for_each_digit(magnitude, bits_per_digit(format), put);
+		switch (format)
+		{
+			case value_flags::format_as_binary: put('b'); break;
+			case value_flags::format_as_octal: put('o'); break;
+			case value_flags::format_as_hexadecimal: put('x'); break;
+			default:
+				if (*val < 0)
+					put('-');
+				return;
+		}
+		put('0');
+	}
+
 	TOML_CONST_GETTER
 	TOML_INTERNAL_LINKAGE
 	constexpr impl::formatted_string_traits ascii_traits(char c) noexcept
@@ -201,49 +253,100 @@ TOML_ANON_NAMESPACE_START
 		}
 	}
 
-	struct ascii_table
+	struct byte_table
 	{
-		unsigned char traits[128]; // formatted_string_traits
+		unsigned char traits[256]; // formatted_string_traits
 		bool has_escape[128];
 	};
 
 	TOML_CONST_GETTER
 	TOML_INTERNAL_LINKAGE
-	constexpr ascii_table make_ascii_table() noexcept
+	constexpr byte_table make_byte_table() noexcept
 	{
-		ascii_table table{};
+		byte_table table{};
 		for (unsigned i = 0; i < 128u; i++)
 		{
 			const auto c		= static_cast<char>(i);
 			table.traits[i]		= static_cast<unsigned char>(ascii_traits(c));
 			table.has_escape[i] = !ascii_escape(c, false, false).empty();
 		}
+		for (unsigned i = 128u; i < 256u; i++)
+			table.traits[i] = static_cast<unsigned char>(impl::formatted_string_traits::non_ascii);
 		return table;
 	}
 
 	TOML_INTERNAL_LINKAGE
-	constexpr ascii_table ascii_bytes = make_ascii_table();
+	constexpr byte_table string_bytes = make_byte_table();
+
+#if TOML_HAS_SSE2
+
+	// true if a string of eight bytes or more is all printable ascii with no single quote. false for a shorter one
+	TOML_PURE_GETTER
+	TOML_INTERNAL_LINKAGE
+	bool is_plain_text(std::string_view str) noexcept
+	{
+		const auto is_plain = [](__m128i block) noexcept
+		{
+			const auto equal = [&](char c) noexcept { return _mm_cmpeq_epi8(block, _mm_set1_epi8(c)); };
+
+			// bytes from 0x80 compare as negative
+			const auto controls = _mm_cmplt_epi8(block, _mm_set1_epi8(0x20));
+			return !_mm_movemask_epi8(_mm_or_si128(controls, _mm_or_si128(equal(0x7F), equal('\''))));
+		};
+		const auto load = [](const char* bytes) noexcept
+		{ return _mm_loadu_si128(reinterpret_cast<const __m128i*>(bytes)); };
+		const auto load_half = [](const char* bytes) noexcept
+		{ return _mm_loadl_epi64(reinterpret_cast<const __m128i*>(bytes)); };
+
+		const char* it		  = str.data();
+		const char* const end = it + str.length();
+		if (str.length() < 8u)
+			return false;
+		if (str.length() < 16u)
+			return is_plain(_mm_unpacklo_epi64(load_half(it), load_half(end - 8)));
+
+		for (; end - it > 16; it += 16)
+			if (!is_plain(load(it)))
+				return false;
+		return is_plain(load(end - 16));
+	}
+
+#endif
 
 	TOML_PURE_GETTER
 	TOML_INTERNAL_LINKAGE
-	impl::formatted_string_traits scan_string_traits(std::string_view str, impl::string_dialect dialect) noexcept
+	impl::formatted_string_traits scan_ascii_traits(std::string_view str, [[maybe_unused]] bool allow_bare) noexcept
+	{
+#if TOML_HAS_SSE2
+		if (!allow_bare && is_plain_text(str))
+			return impl::formatted_string_traits::non_bare;
+#endif
+
+		unsigned found = {};
+		for (const auto c : str)
+			found |= string_bytes.traits[static_cast<unsigned char>(c)];
+		return static_cast<impl::formatted_string_traits>(found);
+	}
+
+	TOML_PURE_GETTER
+	TOML_INTERNAL_LINKAGE
+	impl::formatted_string_traits scan_string_traits(std::string_view str,
+													 impl::string_dialect dialect,
+													 bool allow_bare) noexcept
 	{
 		using impl::formatted_string_traits;
 
 		formatted_string_traits traits = {};
 
 		// ascii fast path
-		if (impl::is_ascii(str.data(), str.length()))
+		if (dialect == impl::string_dialect::json)
 		{
 			// JSON always uses double quotes. print_escaped_ascii handles the escapes.
-			if (dialect == impl::string_dialect::json)
+			if (impl::is_ascii(str.data(), str.length()))
 				return formatted_string_traits::non_bare;
-
-			unsigned found = {};
-			for (const auto c : str)
-				found |= ascii_bytes.traits[static_cast<unsigned char>(c)];
-			return static_cast<formatted_string_traits>(found);
 		}
+		else if (const auto found = scan_ascii_traits(str, allow_bare); !(found & formatted_string_traits::non_ascii))
+			return found;
 
 		// unicode slow path
 		traits |= formatted_string_traits::non_ascii;
@@ -295,7 +398,7 @@ TOML_ANON_NAMESPACE_START
 		const char* const end = str.data() + str.length();
 		for (auto it = run; it != end; it++)
 		{
-			if TOML_LIKELY(!ascii_bytes.has_escape[static_cast<unsigned char>(*it)])
+			if TOML_LIKELY(!string_bytes.has_escape[static_cast<unsigned char>(*it)])
 				continue;
 
 			const auto escape = ascii_escape(*it, real_tabs_allowed, multi_line);
@@ -392,14 +495,16 @@ TOML_IMPL_NAMESPACE_START
 {
 	TOML_EXTERNAL_LINKAGE
 	formatter::formatter(const node* source_node,
-						 const parse_result* source_pr,
+						 [[maybe_unused]] const parse_result* source_pr,
 						 const formatter_constants& constants,
 						 const formatter_config& config) noexcept //
 #if TOML_ENABLE_PARSER && !TOML_EXCEPTIONS
 		: source_{ source_pr && *source_pr ? &source_pr->table() : source_node },
 		  result_{ source_pr },
-#else
+#elif TOML_EXCEPTIONS
 		: source_{ source_pr ? source_pr : source_node },
+#else
+		: source_{ source_node },
 #endif
 		  constants_{ &constants },
 		  config_{ config }
@@ -487,9 +592,7 @@ TOML_IMPL_NAMESPACE_START
 	{
 		if TOML_UNLIKELY(!buffer_)
 		{
-			formatter_buffer buffer{ *this };
-			print_string(str, allow_multi_line, allow_bare, allow_literal_whitespace, dialect);
-			buffer.flush();
+			formatter_buffer::print_string(*this, str, allow_multi_line, allow_bare, allow_literal_whitespace, dialect);
 			return;
 		}
 
@@ -500,7 +603,7 @@ TOML_IMPL_NAMESPACE_START
 		}
 
 		// pre-scan the string to determine how we should output it
-		auto traits				   = TOML_ANON_NAMESPACE::scan_string_traits(str, dialect);
+		auto traits				   = TOML_ANON_NAMESPACE::scan_string_traits(str, dialect, allow_bare);
 		const auto unicode_allowed = unicode_strings_allowed() && !(traits & formatted_string_traits::malformed);
 
 		// strings with line breaks, tabs, single-quotes or anything that gets escaped can't be bare
@@ -542,12 +645,18 @@ TOML_IMPL_NAMESPACE_START
 		// literal strings (single quotes, no escape codes)
 		if (literal)
 		{
-			const auto quot = multi_line ? R"(''')"sv : R"(')"sv;
-			print_unformatted(quot);
+			if (!multi_line)
+			{
+				buffer_->write_quoted(str, '\'');
+				naked_newline_ = false;
+				return;
+			}
+
+			print_unformatted("'''"sv);
 			if (leading_newline)
 				print_unformatted('\n');
 			print_unformatted(str);
-			print_unformatted(quot);
+			print_unformatted("'''"sv);
 			return;
 		}
 
@@ -579,26 +688,10 @@ TOML_IMPL_NAMESPACE_START
 	TOML_EXTERNAL_LINKAGE
 	void formatter::print(const value<int64_t>& val)
 	{
-		const auto format = TOML_ANON_NAMESPACE::printed_integer_format(*val, val.flags(), int_format_mask_);
-		switch (format)
-		{
-			case value_flags::format_as_binary: print_unformatted("0b"sv); break;
-			case value_flags::format_as_octal: print_unformatted("0o"sv); break;
-			case value_flags::format_as_hexadecimal: print_unformatted("0x"sv); break;
-			default: break;
-		}
-
-		auto magnitude = static_cast<unsigned long long>(*val);
-		if (*val < 0)
-		{
-			print_unformatted('-');
-			magnitude = 0u - magnitude;
-		}
-
-		char buf[sizeof(magnitude) * CHAR_BIT];
+		char buf[2u + (sizeof(int64_t) * CHAR_BIT)]; // "0b" and the digits
 		char* const end = buf + sizeof(buf);
-		const char* const begin =
-			TOML_ANON_NAMESPACE::write_digits(end, magnitude, TOML_ANON_NAMESPACE::bits_per_digit(format));
+		char* begin		= end;
+		TOML_ANON_NAMESPACE::for_each_integer_char(val, int_format_mask_, [&](char c) noexcept { *--begin = c; });
 		print_unformatted(std::string_view{ begin, static_cast<size_t>(end - begin) });
 	}
 

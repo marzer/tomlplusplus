@@ -4,41 +4,7 @@
 // SPDX-License-Identifier: MIT
 
 #include "tests.hpp"
-
-namespace
-{
-	template <typename T>
-	T sample_value()
-	{
-		if constexpr (std::is_same_v<T, std::string>)
-			return "kek";
-		else if constexpr (std::is_same_v<T, int64_t>)
-			return 42;
-		else if constexpr (std::is_same_v<T, double>)
-			return 4.5;
-		else if constexpr (std::is_same_v<T, bool>)
-			return true;
-		else if constexpr (std::is_same_v<T, toml::date>)
-			return toml::date{ 2024, 2, 29 };
-		else if constexpr (std::is_same_v<T, toml::time>)
-			return toml::time{ 13, 37, 42 };
-		else
-			return toml::date_time{ toml::date{ 2024, 2, 29 }, toml::time{ 13, 37, 42 }, toml::time_offset{ 2, 0 } };
-	}
-
-	array one_of_each_node_type()
-	{
-		return array{ table{ { "a", 1 } },
-					  array{ 1, 2 },
-					  sample_value<std::string>(),
-					  sample_value<int64_t>(),
-					  sample_value<double>(),
-					  sample_value<bool>(),
-					  sample_value<toml::date>(),
-					  sample_value<toml::time>(),
-					  sample_value<toml::date_time>() };
-	}
-}
+#include "container_tests.hpp"
 
 TEST_CASE("tables - moving")
 {
@@ -386,101 +352,23 @@ TEST_CASE("tables - equality")
 
 TEST_CASE("tables - is_homogeneous")
 {
-	const auto samples					   = one_of_each_node_type();
-	static constexpr node_type all_types[] = { node_type::none,		node_type::table,	node_type::array,
-											   node_type::string,	node_type::integer, node_type::floating_point,
-											   node_type::boolean,	node_type::date,	node_type::time,
-											   node_type::date_time };
-
 	SECTION("empty tables are never homogeneous")
 	{
 		table tbl;
-		const table& ctbl = tbl;
-		CHECK(!ctbl.is_homogeneous());
-		CHECK(!ctbl.is_homogeneous<int64_t>());
-		for (const auto type : all_types)
-		{
-			INFO("type: " << type);
-			CHECK(!ctbl.is_homogeneous(type));
-
-			node* nonmatch = &tbl;
-			CHECK(!tbl.is_homogeneous(type, nonmatch));
-			CHECK(nonmatch == nullptr);
-
-			const node* cnonmatch = &tbl;
-			CHECK(!ctbl.is_homogeneous(type, cnonmatch));
-			CHECK(cnonmatch == nullptr);
-		}
+		check_is_homogeneous(tbl);
+		CHECK(!std::as_const(tbl).is_homogeneous<int64_t>());
 	}
 
-	SECTION("values of one type")
+	SECTION("values of every pair of types")
 	{
-		for (const auto& sample : samples)
-		{
-			INFO("values of type " << sample.type());
-			table tbl{ { "a", sample }, { "b", sample } };
-			const table& ctbl = tbl;
-			CHECK(ctbl.is_homogeneous());
-			CHECK(ctbl.is_homogeneous(node_type::none));
-			CHECK(ctbl.is_homogeneous(sample.type()));
-
-			node* nonmatch = {};
-			CHECK(tbl.is_homogeneous(node_type::none, nonmatch));
-			CHECK(tbl.is_homogeneous(sample.type(), nonmatch));
-
-			const node* cnonmatch = {};
-			CHECK(ctbl.is_homogeneous(node_type::none, cnonmatch));
-			CHECK(ctbl.is_homogeneous(sample.type(), cnonmatch));
-
-			for (const auto type : all_types)
-			{
-				if (type == node_type::none || type == sample.type())
-					continue;
-
-				INFO("checked against " << type);
-				CHECK(!ctbl.is_homogeneous(type));
-
-				nonmatch = {};
-				CHECK(!tbl.is_homogeneous(type, nonmatch));
-				CHECK(nonmatch == tbl.get("a"));
-
-				cnonmatch = {};
-				CHECK(!ctbl.is_homogeneous(type, cnonmatch));
-				CHECK(cnonmatch == tbl.get("a"));
-			}
-		}
-	}
-
-	SECTION("values of mixed types")
-	{
+		const auto samples = one_of_each_node_type();
 		for (const auto& first : samples)
 		{
 			for (const auto& second : samples)
 			{
-				if (first.type() == second.type())
-					continue;
-
 				INFO("values of types " << first.type() << " and " << second.type());
 				table tbl{ { "a", first }, { "b", second } };
-				const table& ctbl = tbl;
-				CHECK(!ctbl.is_homogeneous());
-
-				for (const auto type : all_types)
-				{
-					INFO("checked against " << type);
-					const node* expected_nonmatch =
-						(type == node_type::none || type == first.type()) ? tbl.get("b") : tbl.get("a");
-
-					CHECK(!ctbl.is_homogeneous(type));
-
-					node* nonmatch{};
-					CHECK(!tbl.is_homogeneous(type, nonmatch));
-					CHECK(nonmatch == expected_nonmatch);
-
-					const node* cnonmatch{};
-					CHECK(!ctbl.is_homogeneous(type, cnonmatch));
-					CHECK(cnonmatch == expected_nonmatch);
-				}
+				check_is_homogeneous(tbl, tbl.get("a"), tbl.get("b"));
 			}
 		}
 	}
@@ -911,6 +799,61 @@ TEST_CASE("tables - inserting a range")
 		CHECK(tbl["b"].as_integer()->flags() == value_flags::format_as_octal);
 		CHECK(tbl["c"].as_integer()->flags() == value_flags::format_as_octal);
 	}
+
+	SECTION("an iterator that makes each pair is dereferenced once per element")
+	{
+		int dereferences	= {};
+		const auto make_kvp = [&](int i)
+		{
+			dereferences++;
+			return std::pair{ std::string(1u, "abc"[i]), i };
+		};
+		tbl.insert(generating_iterator{ make_kvp, 0 }, generating_iterator{ make_kvp, 3 });
+		CHECK(dereferences == 3);
+		CHECK(tbl == table{ { "a", 1 }, { "b", 1 }, { "c", 2 } });
+	}
+
+	SECTION("a pair of references is copied from")
+	{
+		std::pair<std::string, array> source{ "a key that is too long for the small string optimisation",
+											  array{ 1, 2 } };
+		const auto make_kvp = [&](int) { return std::pair<std::string&, array&>{ source.first, source.second }; };
+		tbl.insert(generating_iterator{ make_kvp, 0 }, generating_iterator{ make_kvp, 1 });
+		CHECK(source.first == "a key that is too long for the small string optimisation");
+		CHECK(source.second == array{ 1, 2 });
+		CHECK(tbl == table{ { "a", 1 }, { source.first, source.second } });
+	}
+}
+
+TEST_CASE("tables - keys that only convert to std::string")
+{
+	struct string_convertible
+	{
+		std::string str;
+
+		operator std::string() const
+		{
+			return str;
+		}
+	};
+	static_assert(toml::is_key_or_convertible<string_convertible>);
+	const string_convertible a{ "a" }, b{ "b" };
+
+	table tbl{ { a, 1 } };
+	CHECK(!tbl.insert(a, 2).second);
+	CHECK(tbl.insert(b, 2).second);
+	CHECK(tbl == table{ { "a", 1 }, { "b", 2 } });
+
+	CHECK(!tbl.insert_or_assign(a, 3).second);
+	CHECK(tbl.insert_or_assign(string_convertible{ "c" }, 4).second);
+	CHECK(tbl == table{ { "a", 3 }, { "b", 2 }, { "c", 4 } });
+
+	CHECK(!tbl.emplace(b, 5).second);
+	CHECK(tbl.emplace<std::string>(string_convertible{ "d" }, "six"sv).second);
+	CHECK(tbl == table{ { "a", 3 }, { "b", 2 }, { "c", 4 }, { "d", "six" } });
+
+	tbl.emplace_hint(tbl.cend(), string_convertible{ "e" }, 7);
+	CHECK(tbl["e"] == 7);
 }
 
 TEST_CASE("tables - insert_or_assign")
@@ -1018,6 +961,26 @@ TEST_CASE("tables - an lvalue inserter copies its value")
 	CHECK(source == one_two);
 }
 
+TEST_CASE("tables - emplacing an inserter emplaces its value")
+{
+	const array one_two{ 1, 2 };
+	table tbl;
+
+	SECTION("emplace")
+	{
+		tbl.emplace("a", inserter{ array{ 1, 2 } });
+		tbl.emplace("b", inserter{ 42 });
+		CHECK(tbl == table{ { "a", one_two }, { "b", 42 } });
+	}
+
+	SECTION("emplace_hint")
+	{
+		tbl.emplace_hint(tbl.cend(), "a", inserter{ array{ 1, 2 } });
+		tbl.emplace_hint(tbl.cend(), "b", inserter{ 42 });
+		CHECK(tbl == table{ { "a", one_two }, { "b", 42 } });
+	}
+}
+
 TEST_CASE("tables - emplace")
 {
 	table tbl{ { "a", 1 } };
@@ -1076,12 +1039,51 @@ TEST_CASE("tables - emplace_hint")
 		CHECK(tbl == table{ { "a", 1 }, { "c", 3 } });
 	}
 
+	SECTION("does not move from the arguments for an existing key")
+	{
+		array arr{ 1, 2 };
+		for (const auto& hint : { tbl.cbegin(), std::as_const(tbl).lower_bound("c"), tbl.cend() })
+		{
+			const auto it = tbl.emplace_hint(hint, "c", std::move(arr));
+			CHECK(it->first == "c"sv);
+			CHECK(&it->second == tbl.get("c"));
+		}
+		CHECK(arr == array{ 1, 2 });
+		CHECK(tbl == table{ { "a", 1 }, { "c", 3 } });
+	}
+
+	SECTION("inserts the same element for every hint")
+	{
+		for (const auto key : { ""sv, "b"sv, "d"sv })
+		{
+			for (size_t i = 0; i <= tbl.size(); i++)
+			{
+				INFO("key '" << key << "', hint " << i);
+				table copy{ tbl };
+				const auto it = copy.emplace_hint(std::next(copy.cbegin(), static_cast<ptrdiff_t>(i)), key, 2);
+				CHECK(it->first == key);
+				CHECK(copy == table{ { "a", 1 }, { key, 2 }, { "c", 3 } });
+			}
+		}
+	}
+
 	SECTION("deduces the value type")
 	{
 		const auto it = tbl.emplace_hint(tbl.cend(), "s", "str"sv);
 		CHECK(it->first == "s"sv);
 		CHECK(tbl["s"].is_string());
 		CHECK(tbl["s"] == "str"sv);
+	}
+
+	SECTION("arguments can refer to the table")
+	{
+		tbl.emplace_hint<table>(tbl.cend(), "copy", tbl);
+		CHECK(tbl == table{ { "a", 1 }, { "c", 3 }, { "copy", table{ { "a", 1 }, { "c", 3 } } } });
+
+		tbl.emplace_hint<array>(tbl.cbegin(), "arr", tbl, *tbl.get("a"));
+		CHECK(tbl["arr"][0]["copy"]["c"] == 3);
+		CHECK(!tbl["arr"][0]["arr"]);
+		CHECK(tbl["arr"][1] == 1);
 	}
 
 #if TOML_COMPILER_HAS_EXCEPTIONS

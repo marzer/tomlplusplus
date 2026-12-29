@@ -18,7 +18,8 @@ TOML_NAMESPACE_START
 	///
 	/// \remarks The output is meant to read back as the same values under YAML 1.1 and YAML 1.2. Flags that would make
 	/// 		 either read a value as something else are ignored, format_flags::allow_binary_integers and
-	/// 		 format_flags::allow_octal_integers among them.
+	/// 		 format_flags::allow_octal_integers among them. The exception is
+	/// 		 format_flags::quote_infinities_and_nans, which makes infinities and NaNs read back as strings.
 	///
 	/// \detail \cpp
 	/// auto some_toml = toml::parse(R"(

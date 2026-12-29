@@ -1,9 +1,9 @@
 @page benchmarks Benchmarks
 @tableofcontents
 
-These results compare toml++ with older versions of itself, and with other libraries for C, C++, Go, JavaScript, Python
-and Rust. The comparison runs on GitHub Actions every month and for each release of toml++, and uses the latest release
-of the other libraries.
+These results compare toml++ with its older versions, and with other TOML libraries for C, C++, Go, JavaScript, Python
+and Rust. They are measured on GitHub Actions every month and for each release of toml++, using the latest release of the
+other libraries.
 
 <!-- --------------------------------------------------------------------------------------------------------------- -->
 
@@ -13,7 +13,7 @@ of the other libraries.
 
 <link rel="stylesheet" href="benchmarks.css">
 <div id="benchmarks" data-src="https://raw.githubusercontent.com/marzer/tomlplusplus/ci-metadata/benchmarks.json">
-<noscript>The results need JavaScript.</noscript>
+<noscript>Enable JavaScript to see the results.</noscript>
 </div>
 <script defer src="benchmarks.js"></script>
 
@@ -23,41 +23,53 @@ of the other libraries.
 
 @section benchmarks-method Method
 
-Each library parses the same documents into the type it has for arbitrary TOML, then formats them as text again. All of
-them run on the same machine, in three rounds, and the best round counts. The averages are geometric means of the speeds
-relative to toml++.
+Each library parses the documents into its generic table type, such as `toml::table` in toml++ or `dict` in Python, and
+then formats that table as TOML.
 
-Speeds are in megabytes of the source document per second, for formatting as well as parsing.
+Everything runs on the same machine. Each measurement is made three times, and the fastest one is used. The averages are
+geometric means of the speeds relative to toml++.
 
-`bundled` is a file from the toml++ repository, and `cargo-lock` is the lock file of Rust's package manager. The other
-documents are generated. `mixed` has a bit of everything, `unicode` is the same with some non-ASCII words, and the rest
-have mostly strings, numbers, nested values or small tables.
+Speeds are in megabytes per second, using the size of the original document for both parsing and formatting.
 
-Times are wall-clock times of repeated runs in one process. The first run in a new process is slower, most of all in
-JavaScript. Go and JavaScript collect garbage on extra threads.
+These are the documents:
 
-The JavaScript, Python and Rust libraries take text that is already decoded, and the decoding isn't timed.
+-   `bundled`: the example document from the toml++ repository
+-   `cargo-lock`: the lock file of Cargo, Rust's package manager
+-   `mixed`: every type of value, in tables and arrays of tables
+-   `unicode`: like `mixed`, with many non-ASCII words
+-   `strings`: mostly strings
+-   `numbers`: mostly integers, floats and dates
+-   `nested`: deeply nested arrays, inline tables and dotted keys
+-   `tables`: many small tables
 
-The C and C++ libraries are built with Clang in CMake's release configuration. The Rust library is built with link-time
-optimisation. Everything else has default settings.
+All except `bundled` and `cargo-lock` are generated.
+
+A measurement is the typical time of many runs in one process. The first few runs are slower, especially in JavaScript,
+and have little effect on the result. Go and JavaScript also do some garbage collection on other threads, and that CPU
+time isn't counted.
+
+The JavaScript, Python and Rust libraries parse text that has already been decoded from UTF-8. The decoding isn't timed.
+
+The C and C++ libraries are built with Clang in CMake's Release configuration, and the Rust library is built with
+link-time optimisation. The other languages use their default settings.
 
 <!-- --------------------------------------------------------------------------------------------------------------- -->
 
 @section benchmarks-libraries Notes on the libraries
 
--   rtoml is a Python binding to a Rust library.
--   smol-toml runs with its `integersAsBigInt` option set to `asNeeded`. By default it rejects large integers.
--   toml11 and tomlkit keep the comments in a document. The others discard them.
--   tomlc17 doesn't check that a document is valid UTF-8 unless it's told to. It has no formatter.
--   tomlkit also keeps the layout, so that a file can be edited and written back. Parsing is much slower as a result.
-    Formatting isn't timed, because tomlkit prints the layout it stored.
--   tomllib is the parser in Python's standard library. It's written in Python, and has no formatter.
+-   rtoml is a Python binding for a Rust library.
+-   smol-toml is run with its `integersAsBigInt` option set to `asNeeded`, because it rejects large integers by default.
+-   toml11 and tomlkit preserve comments. The other libraries discard them.
+-   tomlc17 has no formatter. It can check that a document is valid UTF-8, but doesn't by default.
+-   tomlkit also preserves the layout of a document, which makes parsing much slower. Formatting isn't timed, because
+    tomlkit only has to print the layout it stored.
+-   tomllib is part of Python's standard library. It's written in Python, and has no formatter.
 
 <!-- --------------------------------------------------------------------------------------------------------------- -->
 
 @section benchmarks-running Running the comparison
 
+The code is in [benchmarks/compare](https://github.com/marzer/tomlplusplus/tree/master/benchmarks/compare), and
 [CONTRIBUTING.md](https://github.com/marzer/tomlplusplus/blob/master/CONTRIBUTING.md#comparing-with-other-implementations)
-has the instructions. The code is in
-[benchmarks/compare](https://github.com/marzer/tomlplusplus/tree/master/benchmarks/compare). If it treats a library
-unfairly, please [open an issue](https://github.com/marzer/tomlplusplus/issues).
+explains how to run it. If a library could be tested more fairly, please
+[open an issue](https://github.com/marzer/tomlplusplus/issues).

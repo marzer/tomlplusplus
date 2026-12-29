@@ -27,6 +27,11 @@ tomlplusplus_developer_option(tomlplusplus_USE_VENDORED_LIBS "Use the libraries 
 tomlplusplus_developer_option(tomlplusplus_TESTS_SINGLE_HEADER "Test toml.hpp, rather than the multi-file headers" OFF)
 tomlplusplus_developer_option(tomlplusplus_TESTS_LEAK "Check for leaks in the tests (a shared library hides most objects from the count)" OFF)
 
+# CXXFLAGS can also turn exceptions off
+if(CMAKE_CXX_FLAGS MATCHES "-fno-exceptions")
+  set(tomlplusplus_EXCEPTIONS OFF)
+endif()
+
 # ---- Warning guard ----
 
 # target_include_directories with the SYSTEM modifier will request the compiler

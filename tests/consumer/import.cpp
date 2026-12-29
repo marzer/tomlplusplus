@@ -10,6 +10,19 @@
 
 import tomlplusplus;
 
+template <typename Flags>
+constexpr bool has_flag_operators(Flags a, Flags b)
+{
+	Flags flags = a;
+	flags |= b;
+	flags &= ~a;
+	flags ^= a;
+	return flags == (a | b) && (flags ^ b) == a && !(a & b);
+}
+
+static_assert(has_flag_operators(toml::format_flags::indent_sub_tables, toml::format_flags::indent_array_elements));
+static_assert(has_flag_operators(toml::value_flags::format_as_binary, toml::value_flags::format_as_octal));
+
 int main()
 {
 	// enough values and inline tables to fail if msvc destroys a parser scope guard twice (#288)

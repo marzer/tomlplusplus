@@ -257,7 +257,6 @@ TEST_CASE("parsing - floats (values)")
 	parse_expected_value(FILE_LINE_ARGS, "6.02e+23"sv, 6.02e+23);
 	parse_expected_value(FILE_LINE_ARGS, "1.112_650_06e-17"sv, 1.11265006e-17);
 	parse_expected_value(FILE_LINE_ARGS, "0.010284358729827818"sv, 0.010284358729827818);
-	parse_expected_value(FILE_LINE_ARGS, "0.010284358729827818"sv, 0.010284358729827818);
 	parse_expected_value(FILE_LINE_ARGS, "0.0102"sv, 0.0102);
 	parse_expected_value(FILE_LINE_ARGS, "10.0102"sv, 10.0102);
 	parse_expected_value(FILE_LINE_ARGS, "10.010284358729828"sv, 10.010284358729828);
@@ -395,78 +394,31 @@ TEST_CASE("parsing - floats (hexadecimal)")
 	parse_expected_value(FILE_LINE_ARGS, "0x1.fffffffffffffp1023"sv, 0x1.fffffffffffffp1023);
 	parse_expected_value(FILE_LINE_ARGS, "-0x1.fffffffffffffp1023"sv, -0x1.fffffffffffffp1023);
 #else
-	parsing_should_fail(
-		FILE_LINE_ARGS,
-		" val =     0x10p1"sv,
-		"1:12: Error while parsing hexadecimal floating-point: hexadecimal floating-point values are not supported in TOML 1.1.0 and earlier"sv);
-	parsing_should_fail(
-		FILE_LINE_ARGS,
-		" val =    0x10p-1"sv,
-		"1:11: Error while parsing hexadecimal floating-point: hexadecimal floating-point values are not supported in TOML 1.1.0 and earlier"sv);
-	parsing_should_fail(
-		FILE_LINE_ARGS,
-		" val =    0x10p+1"sv,
-		"1:11: Error while parsing hexadecimal floating-point: hexadecimal floating-point values are not supported in TOML 1.1.0 and earlier"sv);
-	parsing_should_fail(
-		FILE_LINE_ARGS,
-		" val =    -0x10p1"sv,
-		"1:11: Error while parsing hexadecimal floating-point: hexadecimal floating-point values are not supported in TOML 1.1.0 and earlier"sv);
-	parsing_should_fail(
-		FILE_LINE_ARGS,
-		" val =   -0x10p-1"sv,
-		"1:10: Error while parsing hexadecimal floating-point: hexadecimal floating-point values are not supported in TOML 1.1.0 and earlier"sv);
-	parsing_should_fail(
-		FILE_LINE_ARGS,
-		" val =    +0x10p1"sv,
-		"1:11: Error while parsing hexadecimal floating-point: hexadecimal floating-point values are not supported in TOML 1.1.0 and earlier"sv);
-	parsing_should_fail(
-		FILE_LINE_ARGS,
-		" val =   +0x10p+1"sv,
-		"1:10: Error while parsing hexadecimal floating-point: hexadecimal floating-point values are not supported in TOML 1.1.0 and earlier"sv);
-	parsing_should_fail(
-		FILE_LINE_ARGS,
-		" val =   -0x10p+1"sv,
-		"1:10: Error while parsing hexadecimal floating-point: hexadecimal floating-point values are not supported in TOML 1.1.0 and earlier"sv);
-	parsing_should_fail(
-		FILE_LINE_ARGS,
-		" val =   +0x10p-1"sv,
-		"1:10: Error while parsing hexadecimal floating-point: hexadecimal floating-point values are not supported in TOML 1.1.0 and earlier"sv);
-	parsing_should_fail(
-		FILE_LINE_ARGS,
-		" val =   0x10.1p1"sv,
-		"1:10: Error while parsing hexadecimal floating-point: hexadecimal floating-point values are not supported in TOML 1.1.0 and earlier"sv);
-	parsing_should_fail(
-		FILE_LINE_ARGS,
-		" val =  0x10.1p-1"sv,
-		"1:9: Error while parsing hexadecimal floating-point: hexadecimal floating-point values are not supported in TOML 1.1.0 and earlier"sv);
-	parsing_should_fail(
-		FILE_LINE_ARGS,
-		" val =  0x10.1p+1"sv,
-		"1:9: Error while parsing hexadecimal floating-point: hexadecimal floating-point values are not supported in TOML 1.1.0 and earlier"sv);
-	parsing_should_fail(
-		FILE_LINE_ARGS,
-		" val =  -0x10.1p1"sv,
-		"1:9: Error while parsing hexadecimal floating-point: hexadecimal floating-point values are not supported in TOML 1.1.0 and earlier"sv);
-	parsing_should_fail(
-		FILE_LINE_ARGS,
-		" val = -0x10.1p-1"sv,
-		"1:8: Error while parsing hexadecimal floating-point: hexadecimal floating-point values are not supported in TOML 1.1.0 and earlier"sv);
-	parsing_should_fail(
-		FILE_LINE_ARGS,
-		" val =  +0x10.1p1"sv,
-		"1:9: Error while parsing hexadecimal floating-point: hexadecimal floating-point values are not supported in TOML 1.1.0 and earlier"sv);
-	parsing_should_fail(
-		FILE_LINE_ARGS,
-		" val = +0x10.1p+1"sv,
-		"1:8: Error while parsing hexadecimal floating-point: hexadecimal floating-point values are not supported in TOML 1.1.0 and earlier"sv);
-	parsing_should_fail(
-		FILE_LINE_ARGS,
-		" val = -0x10.1p+1"sv,
-		"1:8: Error while parsing hexadecimal floating-point: hexadecimal floating-point values are not supported in TOML 1.1.0 and earlier"sv);
-	parsing_should_fail(
-		FILE_LINE_ARGS,
-		" val = +0x10.1p-1"sv,
-		"1:8: Error while parsing hexadecimal floating-point: hexadecimal floating-point values are not supported in TOML 1.1.0 and earlier"sv);
+	for (const auto& [doc, column] : { std::pair{ " val =     0x10p1"sv, 12 },
+									   std::pair{ " val =    0x10p-1"sv, 11 },
+									   std::pair{ " val =    0x10p+1"sv, 11 },
+									   std::pair{ " val =    -0x10p1"sv, 11 },
+									   std::pair{ " val =   -0x10p-1"sv, 10 },
+									   std::pair{ " val =    +0x10p1"sv, 11 },
+									   std::pair{ " val =   +0x10p+1"sv, 10 },
+									   std::pair{ " val =   -0x10p+1"sv, 10 },
+									   std::pair{ " val =   +0x10p-1"sv, 10 },
+									   std::pair{ " val =   0x10.1p1"sv, 10 },
+									   std::pair{ " val =  0x10.1p-1"sv, 9 },
+									   std::pair{ " val =  0x10.1p+1"sv, 9 },
+									   std::pair{ " val =  -0x10.1p1"sv, 9 },
+									   std::pair{ " val = -0x10.1p-1"sv, 8 },
+									   std::pair{ " val =  +0x10.1p1"sv, 9 },
+									   std::pair{ " val = +0x10.1p+1"sv, 8 },
+									   std::pair{ " val = -0x10.1p+1"sv, 8 },
+									   std::pair{ " val = +0x10.1p-1"sv, 8 } })
+	{
+		parsing_should_fail(FILE_LINE_ARGS,
+							doc,
+							"1:" + std::to_string(column)
+								+ ": Error while parsing hexadecimal floating-point: hexadecimal floating-point values "
+								  "are not supported in TOML 1.1.0 and earlier");
+	}
 #endif
 }
 
@@ -493,6 +445,13 @@ TEST_CASE("parsing - inf and nan")
 							   CHECK(impl::fpclassify(**tbl["sf5"].as<double>()) == impl::fp_class::nan);
 							   CHECK(impl::fpclassify(**tbl["sf6"].as<double>()) == impl::fp_class::nan);
 						   });
+
+	parse_expected_value(FILE_LINE_ARGS, "inf"sv, std::numeric_limits<double>::infinity());
+	parse_expected_value(FILE_LINE_ARGS, "+inf"sv, std::numeric_limits<double>::infinity());
+	parse_expected_value(FILE_LINE_ARGS, "-inf"sv, -std::numeric_limits<double>::infinity());
+	parse_expected_value(FILE_LINE_ARGS, "nan"sv, std::numeric_limits<double>::quiet_NaN());
+	parse_expected_value(FILE_LINE_ARGS, "+nan"sv, std::numeric_limits<double>::quiet_NaN());
+	parse_expected_value(FILE_LINE_ARGS, "-nan"sv, std::numeric_limits<double>::quiet_NaN());
 }
 
 TEST_CASE("parsing - inf and nan (malformed)")
@@ -752,19 +711,53 @@ TEST_CASE("parsing - hexadecimal floats (out of range)")
 
 #endif
 
-TEST_CASE("parsing - floats (implementation limits)")
+TEST_CASE("parsing - floats (long literals)")
 {
-	parsing_should_fail(
-		FILE_LINE_ARGS,
-		"flt = 1." + std::string(200u, '1'),
-		"1:135: Error while parsing floating-point: exceeds length limit of 128 digits (consider using exponent notation)"sv);
-	parsing_should_fail(FILE_LINE_ARGS,
-						"flt = 1e" + std::string(200u, '1'),
-						"1:135: Error while parsing floating-point: exceeds length limit of 128 digits"sv);
+	const std::string zeroes(1000u, '0');
+
+	SECTION("any number of digits")
+	{
+		for (const size_t ones : { 124u, 125u, 126u, 127u, 128u, 129u, 260u, 5000u })
+			parse_expected_value(FILE_LINE_ARGS, "0." + std::string(ones, '1'), 1.0 / 9.0);
+		parse_expected_value(FILE_LINE_ARGS, "1" + zeroes.substr(0u, 200u) + ".0", 1e200);
+		parse_expected_value(FILE_LINE_ARGS, "-0." + zeroes.substr(0u, 200u) + "5", -5e-201);
+		parse_expected_value(FILE_LINE_ARGS, "0." + zeroes, 0.0);
+		parse_expected_value(FILE_LINE_ARGS, "1.5e" + zeroes + "5", 1.5e5);
+	}
+
+	SECTION("an exponent that makes up for the digits")
+	{
+		parse_expected_value(FILE_LINE_ARGS, "1" + zeroes + "e-1000", 1.0);
+		parse_expected_value(FILE_LINE_ARGS, "0." + zeroes + "25e1001", 2.5);
+		parse_expected_value(FILE_LINE_ARGS, "1" + zeroes + "e-1400", 0.0);
+	}
+
+	SECTION("the last digit breaks a tie")
+	{
+		parse_expected_value(FILE_LINE_ARGS, "9007199254740993." + zeroes, 9007199254740992.0);
+		parse_expected_value(FILE_LINE_ARGS, "9007199254740993." + zeroes + "1", 9007199254740994.0);
+		parse_expected_value(FILE_LINE_ARGS, "9007199254740993" + zeroes + "1e-1001", 9007199254740994.0);
+	}
+
+	SECTION("out of range")
+	{
+		const auto value = "1" + zeroes.substr(0u, 309u) + ".0";
+		parsing_should_fail(FILE_LINE_ARGS,
+							"flt = -" + value,
+							"1:7: Error while parsing floating-point: '-" + value
+								+ "' is not representable in 64 bits");
+	}
+
 #if TOML_LANG_UNRELEASED
-	parsing_should_fail(FILE_LINE_ARGS,
-						"flt = 0x1." + std::string(70u, '1') + "p1",
-						"1:35: Error while parsing hexadecimal floating-point: exceeds length limit of 24 digits"sv);
+	SECTION("hexadecimal")
+	{
+		parse_expected_value(FILE_LINE_ARGS, "0x1." + zeroes + "p1", 2.0);
+		parse_expected_value(FILE_LINE_ARGS, "0x1" + zeroes + "p-4000", 1.0);
+		parse_expected_value(FILE_LINE_ARGS, "0x0." + zeroes + "8p4001", 1.0);
+		parse_expected_value(FILE_LINE_ARGS, "0x1p" + zeroes + "3", 8.0);
+		parse_expected_value(FILE_LINE_ARGS, "0x1.00000000000008" + zeroes + "p0", 1.0);
+		parse_expected_value(FILE_LINE_ARGS, "0x1.00000000000008" + zeroes + "1p0", 0x1.0000000000001p0);
+	}
 #endif
 }
 
@@ -839,26 +832,4 @@ TEST_CASE("parsing - floats and integers (many values)")
 										 == source_position{ line, static_cast<source_index>(column + text.length()) });
 							   }
 						   });
-}
-
-TEST_CASE("parsing - floats (length near the scan limit)")
-{
-	for (const size_t ones : { 124u, 125u })
-	{
-		parsing_should_succeed(FILE_LINE_ARGS,
-							   "flt = 0." + std::string(ones, '1') + "\n",
-							   [&](table&& tbl)
-							   {
-								   CHECK(tbl["flt"] == 1.0 / 9.0);
-								   REQUIRE(tbl["flt"].node());
-								   const auto& region = tbl["flt"].node()->source();
-								   CHECK(region.begin == source_position{ 1, 7 });
-								   CHECK(region.end == source_position{ 1, static_cast<source_index>(9u + ones) });
-							   });
-	}
-
-	parsing_should_fail(
-		FILE_LINE_ARGS,
-		"flt = 0." + std::string(130u, '1'),
-		"1:135: Error while parsing floating-point: exceeds length limit of 128 digits (consider using exponent notation)"sv);
 }

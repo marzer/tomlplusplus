@@ -88,13 +88,7 @@ TOML_NAMESPACE_START
 		if (&rhs == this)
 			return *this;
 
-		map_type copy;
-		for (auto&& [k, v] : rhs.map_)
-			copy.emplace_hint(copy.end(), k, impl::make_node(std::as_const(*v)));
-		node::operator=(rhs);
-		inline_ = rhs.inline_;
-		map_.swap(copy);
-		return *this;
+		return *this = table(rhs);
 	}
 
 	// NOLINTBEGIN(bugprone-use-after-move)
@@ -149,7 +143,8 @@ TOML_NAMESPACE_START
 	{
 		node* nonmatch	  = {};
 		const auto result = const_cast<table&>(*this).is_homogeneous(ntype, nonmatch);
-		first_nonmatch	  = nonmatch;
+		if (!result)
+			first_nonmatch = nonmatch;
 		return result;
 	}
 
@@ -286,12 +281,7 @@ TOML_NAMESPACE_START
 
 		for (auto l = lhs.map_.begin(), r = rhs.map_.begin(), e = lhs.map_.end(); l != e; l++, r++)
 		{
-			if (l->first != r->first)
-				return false;
-
-			const node& lhs_val = *l->second;
-			const node& rhs_val = *r->second;
-			if (lhs_val.type() != rhs_val.type() || !lhs_val.visit(impl::equal_to_same_type{ &rhs_val }))
+			if (l->first != r->first || !impl::node_deep_equality(l->second.get(), r->second.get()))
 				return false;
 		}
 		return true;

@@ -38,10 +38,10 @@ Call toml::parse_file() and work with the toml::table you get back, or handle an
 @cpp
 #include <iostream>
 #include <toml++/toml.hpp>
-// or alternatively:
-import tomlplusplus; // if C++20 or later
+// or alternatively, if C++20 or later:
+// import tomlplusplus;
 
-int main(int argc, char\*\* argv)
+int main(int argc, char** argv)
 {
     toml::table tbl;
     try
@@ -120,7 +120,6 @@ int main()
 authors = [ 'Mark Gillard <mark.gillard@outlook.com.au>' ]
 cpp = 17
 name = 'toml++'
-
 [library]
 authors = [ 'Mark Gillard <mark.gillard@outlook.com.au>' ]
 cpp = 17
@@ -185,7 +184,7 @@ try
 catch (const toml::parse_error& err)
 {
     std::cerr
-        << "Error parsing file '" << \*err.source().path
+        << "Error parsing file '" << *err.source().path
         << "':\n" << err.description()
         << "\n (" << err.source().begin << ")\n";
     return 1;
@@ -291,6 +290,8 @@ numbers: [ 1, 2, 3, 'four', 5.0 ]
 numbers: [ 2, 3, 4, 'five', 6.0, 7, [ 8, 9 ] ]
 cats: [ 'tiger', 'lion', 'puma' ]
 fish[1]: 'trout'
+cats: [ 'tiger', 'lion', 'puma' ]
+fish[1]: 'trout'
 dinosaurs:
 @endout
 
@@ -349,8 +350,7 @@ int main()
 @endcpp
 
 @out
-
-###### TOML
+###### TOML ######
 
 cpp = [ 17, 20, 'and beyond' ]
 lib = 'toml++'
@@ -362,7 +362,7 @@ github = 'https://github.com/marzer'
 name = 'Mark Gillard'
 twitter = 'https://twitter.com/marzer8789'
 
-###### JSON
+###### JSON ######
 
 {
     "author" : {
@@ -383,21 +383,21 @@ twitter = 'https://twitter.com/marzer8789'
     ]
 }
 
-###### YAML
+###### YAML ######
 
 author:
-github: 'https://github.com/marzer'
-name: 'Mark Gillard'
-twitter: 'https://twitter.com/marzer8789'
+  github: 'https://github.com/marzer'
+  name: 'Mark Gillard'
+  twitter: 'https://twitter.com/marzer8789'
 cpp:
--   17
--   20
--   'and beyond'
+  - 17
+  - 20
+  - 'and beyond'
 lib: 'toml++'
 repo: 'https://github.com/marzer/tomlplusplus/'
 toml:
--   '1.0.0'
--   'and beyond'
+  - '1.0.0'
+  - 'and beyond'
 @endout
 
 @see
@@ -411,8 +411,7 @@ toml:
 @subsection mainpage-example-floats Floating-point values
 
 A float parses to the nearest `double`. A value too large for a `double` is a parse error, and one too small becomes a
-subnormal, or a zero with the literal's sign. Decimal float literals are limited to 128 characters, not counting a
-leading sign or underscores.
+subnormal, or a zero with the literal's sign.
 
 The formatters print a float as the shortest text that parses back to the same `double`, laid out as Python's `repr()`
 does: fixed notation from `1e-4` up to `1e16`, and exponent notation outside that range. So `0.1` prints as `0.1`,
@@ -437,7 +436,7 @@ where the library's implementation is compiled.
 This must be the same everywhere, so either set it as a global `#define` in your build system, or
 do it manually before including toml++ in some global header that's used everywhere in your project:
 @cpp
-// global_header_that_includes_toml++.h
+// global_header_that_includes_toml++.hpp
 
 #define TOML_HEADER_ONLY 0
 #include <toml.hpp>
@@ -491,7 +490,7 @@ and [emoji sundae] Regular. The API is the same for both.
 
 @subsection mainpage-adding-lib-conan Conan
 
-Add `tomlplusplus/3.5.2` to your conanfile.
+Add `tomlplusplus/3.5.3` to your conanfile.
 
 <!-- --------------------------------------------------------------------------------------------------------------- -->
 
@@ -539,7 +538,7 @@ include(FetchContent)
 FetchContent_Declare(
     tomlplusplus
     GIT_REPOSITORY https://github.com/marzer/tomlplusplus.git
-    GIT_TAG v3.5.2
+    GIT_TAG v3.5.3
 )
 FetchContent_MakeAvailable(tomlplusplus)
 @endcmake

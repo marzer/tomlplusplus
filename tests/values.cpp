@@ -58,6 +58,40 @@ TEST_CASE("values - constructor arguments are forwarded to the underlying value"
 	CHECK(*value<date_time>{ sample_date, sample_time } == sample_date_time);
 }
 
+TEST_CASE("values - constructible only from arguments the underlying value can be made from")
+{
+	enum class scoped_enum
+	{
+		one = 1
+	};
+
+	static_assert(std::is_constructible_v<value<int64_t>>);
+	static_assert(std::is_constructible_v<value<int64_t>, double>);
+	static_assert(std::is_constructible_v<value<int64_t>, scoped_enum>);
+	static_assert(std::is_constructible_v<value<int64_t>, int*>);
+	static_assert(std::is_constructible_v<value<int64_t>, int, value_flags>);
+	static_assert(!std::is_constructible_v<value<int64_t>, std::string>);
+	static_assert(!std::is_constructible_v<value<int64_t>, std::string&, value_flags>);
+	static_assert(!std::is_constructible_v<value<int64_t>, int, int>);
+	static_assert(!std::is_constructible_v<value<double>, int*>);
+	static_assert(!std::is_constructible_v<value<date>, toml::time>);
+
+	static_assert(std::is_constructible_v<value<std::string>, const char*>);
+	static_assert(std::is_constructible_v<value<std::string>, std::string_view, value_flags>);
+	static_assert(std::is_constructible_v<value<std::string>, unsigned, char>);
+	static_assert(std::is_constructible_v<value<std::string>, const toml::key&>);
+	static_assert(!std::is_constructible_v<value<std::string>, int64_t>);
+	static_assert(!std::is_constructible_v<value<std::string>, date, value_flags>);
+#if TOML_HAS_CHAR8
+	static_assert(std::is_constructible_v<value<std::string>, const char8_t*>);
+	static_assert(std::is_constructible_v<value<std::string>, std::u8string_view, value_flags>);
+	static_assert(!std::is_constructible_v<value<int64_t>, std::u8string>);
+#endif
+	static_assert(std::is_constructible_v<value<std::string>, std::wstring> == !!TOML_ENABLE_WINDOWS_COMPAT);
+
+	CHECK(*value<int64_t>{ scoped_enum::one } == 1);
+}
+
 TEST_CASE("values - constructing from a raw value and flags")
 {
 	const value<int64_t> hex{ 42, value_flags::format_as_hexadecimal };
@@ -310,6 +344,19 @@ TEST_CASE("values - comparisons with raw values")
 		CHECK("b"sv >= val);
 	}
 
+#if TOML_HAS_CHAR8
+	SECTION("char8_t strings")
+	{
+		const value<std::string> val{ "b"sv };
+		CHECK_SYMMETRIC_EQUAL(val, u8"b");
+		CHECK_SYMMETRIC_EQUAL(val, u8"b"s);
+		CHECK_SYMMETRIC_EQUAL(val, u8"b"sv);
+		CHECK_SYMMETRIC_INEQUAL(val, u8"c");
+		CHECK_SYMMETRIC_INEQUAL(val, u8"c"s);
+		CHECK_SYMMETRIC_INEQUAL(val, u8"c"sv);
+	}
+#endif
+
 	SECTION("floating-point")
 	{
 		const value<double> val{ 0.5 };
@@ -339,6 +386,37 @@ TEST_CASE("values - comparisons with raw values")
 		CHECK(val > false);
 		CHECK(val >= true);
 		CHECK(val <= true);
+	}
+
+	SECTION("booleans and numbers")
+	{
+		const value<bool> one{ true };
+		CHECK_SYMMETRIC_EQUAL(one, 1);
+		CHECK_SYMMETRIC_EQUAL(one, uint64_t{ 1 });
+		CHECK_SYMMETRIC_EQUAL(one, 1.0);
+		CHECK_SYMMETRIC_INEQUAL(one, 0);
+		CHECK_SYMMETRIC_INEQUAL(one, 2);
+		CHECK_SYMMETRIC_INEQUAL(one, -1);
+		CHECK_SYMMETRIC_INEQUAL(one, 0.5);
+		CHECK_SYMMETRIC_INEQUAL(one, 0.5f);
+		CHECK(one < 2);
+		CHECK(one <= 2u);
+		CHECK(one > -1);
+		CHECK(one >= 0.5);
+		CHECK(0.5 < one);
+		CHECK(2 > one);
+
+		const value<bool> zero{ false };
+		CHECK_SYMMETRIC_EQUAL(zero, 0);
+		CHECK_SYMMETRIC_EQUAL(zero, -0.0);
+		CHECK_SYMMETRIC_INEQUAL(zero, 1);
+		CHECK(zero < 0.5);
+		CHECK(-1 < zero);
+
+		const auto nan = std::numeric_limits<double>::quiet_NaN();
+		CHECK_SYMMETRIC_INEQUAL(one, nan);
+		CHECK_SYMMETRIC_RELOP(one, <=, nan, false);
+		CHECK_SYMMETRIC_RELOP(one, >=, nan, false);
 	}
 
 	SECTION("dates and times")

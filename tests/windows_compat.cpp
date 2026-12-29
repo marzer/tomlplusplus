@@ -146,11 +146,8 @@ TEST_CASE("windows compat")
 	CHECK(tbl[L"dependencies"][L"cpp"].value<DWORDLONG>() == 17u);
 }
 
-#endif // TOML_ENABLE_WINDOWS_COMPAT
-
 TEST_CASE("windows compat - string value equality")
 {
-#if TOML_ENABLE_WINDOWS_COMPAT
 	const toml::value<std::string> val{ "kek"sv };
 
 	CHECK(val == L"kek");
@@ -159,10 +156,6 @@ TEST_CASE("windows compat - string value equality")
 	CHECK(val == L"kek"s);
 	CHECK(val != L"lol");
 	CHECK(L"lol"s != val);
-#if TOML_HAS_CHAR8
-	CHECK(val == u8"kek");
-	CHECK(u8"kek"sv == val);
-	CHECK(val != u8"lol"s);
-#endif
-#endif
 }
+
+#endif // TOML_ENABLE_WINDOWS_COMPAT

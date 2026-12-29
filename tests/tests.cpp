@@ -207,6 +207,45 @@ std::string quoted_control_character(char c)
 	return quoted;
 }
 
+std::optional<table> parse_quietly(std::string_view toml_str)
+{
+#if TOML_EXCEPTIONS
+	try
+	{
+		return toml::parse(toml_str);
+	}
+	catch (const parse_error&)
+	{
+		return {};
+	}
+#else
+	auto result = toml::parse(toml_str);
+	if (!result)
+		return {};
+	return std::move(result).table();
+#endif
+}
+
+std::optional<parse_error> parse_failure(function_view<parse_result()> parse)
+{
+#if TOML_EXCEPTIONS
+	try
+	{
+		static_cast<void>(parse());
+	}
+	catch (const parse_error& err)
+	{
+		return err;
+	}
+	return {};
+#else
+	auto result = parse();
+	if (result)
+		return {};
+	return std::move(result).error();
+#endif
+}
+
 template bool parse_expected_value(std::string_view, uint32_t, std::string_view, const int&);
 template bool parse_expected_value(std::string_view, uint32_t, std::string_view, const unsigned int&);
 template bool parse_expected_value(std::string_view, uint32_t, std::string_view, const bool&);

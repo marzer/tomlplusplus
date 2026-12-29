@@ -44,14 +44,14 @@ test_exe = executable(
 
 test_locales = [
 	'C',
-	'en_US.utf8',
-	'ja_JP.utf8',
-	'it_IT.utf8',
-	'tr_TR.utf8',
-	'fi_FI.utf8',
-	'fr_FR.utf8',
-	'zh_CN.utf8',
-	'de_DE.utf8'
+	'en_US.UTF-8',
+	'ja_JP.UTF-8',
+	'it_IT.UTF-8',
+	'tr_TR.UTF-8',
+	'fi_FI.UTF-8',
+	'fr_FR.UTF-8',
+	'zh_CN.UTF-8',
+	'de_DE.UTF-8'
 ]
 
 foreach locale : test_locales
@@ -101,6 +101,36 @@ test(
 	executable(
 		'tomlplusplus_toml_1_0_0_test',
 		files('toml_1_0_0.cpp'),
+		cpp_args: global_args,
+		include_directories: include_dir,
+		override_options: global_overrides
+	)
+)
+
+#-----------------------------------------------------------------------------------------------------------------------
+# TOML_ENABLE_PARSER=0
+#-----------------------------------------------------------------------------------------------------------------------
+
+test(
+	'no parser',
+	executable(
+		'tomlplusplus_no_parser_test',
+		files('no_parser.cpp'),
+		cpp_args: global_args,
+		include_directories: include_dir,
+		override_options: global_overrides
+	)
+)
+
+#-----------------------------------------------------------------------------------------------------------------------
+# TOML_ENABLE_FORMATTERS=0, custom optional and small number types
+#-----------------------------------------------------------------------------------------------------------------------
+
+test(
+	'custom types',
+	executable(
+		'tomlplusplus_custom_types_test',
+		files('custom_types.cpp'),
 		cpp_args: global_args,
 		include_directories: include_dir,
 		override_options: global_overrides

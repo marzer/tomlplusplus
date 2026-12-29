@@ -11,52 +11,16 @@ TEST_CASE("node::visit")
 	value<int64_t> val{ 3 };
 
 	// check lvalue propagates correctly
-	static_cast<node&>(val).visit(
-		[](auto&& v) noexcept
-		{
-			using val_ref_type = decltype(v);
-			static_assert(std::is_lvalue_reference_v<val_ref_type>);
-
-			using val_type = std::remove_reference_t<val_ref_type>;
-			static_assert(!std::is_const_v<val_type>);
-			static_assert(!std::is_volatile_v<val_type>);
-		});
+	static_cast<node&>(val).visit([](auto&& v) noexcept { assert_forwarded_like<node&, decltype(v)>(); });
 
 	// check rvalue propagates correctly
-	static_cast<node&&>(val).visit(
-		[](auto&& v) noexcept
-		{
-			using val_ref_type = decltype(v);
-			static_assert(std::is_rvalue_reference_v<val_ref_type>);
-
-			using val_type = std::remove_reference_t<val_ref_type>;
-			static_assert(!std::is_const_v<val_type>);
-			static_assert(!std::is_volatile_v<val_type>);
-		});
+	static_cast<node&&>(val).visit([](auto&& v) noexcept { assert_forwarded_like<node&&, decltype(v)>(); });
 
 	// check const lvalue propagates correctly
-	static_cast<const node&>(val).visit(
-		[](auto&& v) noexcept
-		{
-			using val_ref_type = decltype(v);
-			static_assert(std::is_lvalue_reference_v<val_ref_type>);
-
-			using val_type = std::remove_reference_t<val_ref_type>;
-			static_assert(std::is_const_v<val_type>);
-			static_assert(!std::is_volatile_v<val_type>);
-		});
+	static_cast<const node&>(val).visit([](auto&& v) noexcept { assert_forwarded_like<const node&, decltype(v)>(); });
 
 	// check const rvalue propagates correctly
-	static_cast<const node&&>(val).visit(
-		[](auto&& v) noexcept
-		{
-			using val_ref_type = decltype(v);
-			static_assert(std::is_rvalue_reference_v<val_ref_type>);
-
-			using val_type = std::remove_reference_t<val_ref_type>;
-			static_assert(std::is_const_v<val_type>);
-			static_assert(!std::is_volatile_v<val_type>);
-		});
+	static_cast<const node&&>(val).visit([](auto&& v) noexcept { assert_forwarded_like<const node&&, decltype(v)>(); });
 
 	// check noexcept
 	unsigned calls{};
@@ -96,28 +60,10 @@ TEST_CASE("node_view::visit")
 	static_assert(!std::is_same_v<decltype(view), decltype(cview)>);
 
 	// check mutable views propagate correctly
-	view.visit(
-		[](auto&& v) noexcept
-		{
-			using val_ref_type = decltype(v);
-			static_assert(std::is_lvalue_reference_v<val_ref_type>);
-
-			using val_type = std::remove_reference_t<val_ref_type>;
-			static_assert(!std::is_const_v<val_type>);
-			static_assert(!std::is_volatile_v<val_type>);
-		});
+	view.visit([](auto&& v) noexcept { assert_forwarded_like<node&, decltype(v)>(); });
 
 	// check const views propagate correctly
-	cview.visit(
-		[](auto&& v) noexcept
-		{
-			using val_ref_type = decltype(v);
-			static_assert(std::is_lvalue_reference_v<val_ref_type>);
-
-			using val_type = std::remove_reference_t<val_ref_type>;
-			static_assert(std::is_const_v<val_type>);
-			static_assert(!std::is_volatile_v<val_type>);
-		});
+	cview.visit([](auto&& v) noexcept { assert_forwarded_like<const node&, decltype(v)>(); });
 
 	// check noexcept
 	unsigned calls{};
@@ -152,4 +98,48 @@ TEST_CASE("node_view::visit")
 	CHECK(count == 2u);
 	CHECK(mask == 0b0011u);
 	// clang-format on
+}
+
+namespace
+{
+	struct throwing_default
+	{
+		int value = std::stoi("not a number");
+
+		throwing_default() = default;
+
+		explicit throwing_default(int val) noexcept : value{ val }
+		{}
+	};
+}
+
+TEST_CASE("visit - noexcept with return types that throw when default-constructed")
+{
+	value<int64_t> val{ 3 };
+	node& n			= val;
+	const auto view = node_view{ n };
+
+	const auto non_exhaustive = [](const value<std::string>&) noexcept { return throwing_default{ 1 }; };
+	static_assert(!noexcept(n.visit(non_exhaustive)));
+	static_assert(!noexcept(std::move(n).visit(non_exhaustive)));
+	static_assert(!noexcept(std::as_const(n).visit(non_exhaustive)));
+	static_assert(!noexcept(std::move(std::as_const(n)).visit(non_exhaustive)));
+	static_assert(!noexcept(view.visit(non_exhaustive)));
+
+	const auto exhaustive = [](const auto&) noexcept { return throwing_default{ 1 }; };
+	static_assert(noexcept(n.visit(exhaustive)));
+	static_assert(!noexcept(view.visit(exhaustive)));
+
+	const auto returns_int	= [](const value<std::string>&) noexcept { return 1; };
+	const auto returns_void = [](const value<std::string>&) noexcept {};
+	static_assert(noexcept(n.visit(returns_int)));
+	static_assert(noexcept(n.visit(returns_void)));
+	static_assert(noexcept(view.visit(returns_int)));
+	static_assert(noexcept(view.visit(returns_void)));
+
+#if TOML_COMPILER_HAS_EXCEPTIONS
+	CHECK_THROWS_AS(n.visit(non_exhaustive), std::invalid_argument);
+	CHECK_THROWS_AS(view.visit(non_exhaustive), std::invalid_argument);
+	CHECK_THROWS_AS(node_view<node>{}.visit(exhaustive), std::invalid_argument);
+#endif
 }

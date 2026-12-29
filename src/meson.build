@@ -11,6 +11,9 @@ lib_args = ['-DTOML_HEADER_ONLY=0']
 if get_option('default_library') != 'static'
 	lib_args += '-DTOML_SHARED_LIB=1'
 endif
+if not has_exceptions
+	lib_args += '-DTOML_EXCEPTIONS=0'
+endif
 if unreleased_features
 	lib_args += '-DTOML_ENABLE_UNRELEASED_FEATURES=1'
 endif
@@ -70,8 +73,17 @@ if get_option('generate_cmake_config') and not is_subproject and not is_devel
 	# component (i.e. the actual file name), and finally removes the
 	# version suffix from it, because users _should_ link against the .so
 	# file, as opposed to the .so.x.y.z one.
-	lib_name = tomlplusplus_lib.full_path().split('/')[-1]
+	lib_name = fs.name(tomlplusplus_lib.full_path())
 	lib_name = lib_name.replace('.' + meson.project_version(), '')
+
+	# full_path() of a windows shared library is the DLL, but users link against the import library
+	if host_machine.system() in ['windows', 'cygwin'] and get_option('default_library') != 'static'
+		is_msvc_linker = cpp.get_linker_id() in ['link', 'lld-link', 'xilink', 'optlink']
+		lib_name = is_msvc_linker ? 'tomlplusplus.lib' : 'libtomlplusplus.dll.a'
+		if host_machine.system() == 'windows' and meson.version().version_compare('>=1.10') and get_option('namingscheme') == 'platform'
+			lib_name = 'tomlplusplus.dll.lib'
+		endif
+	endif
 
 	# CMake needs space-separated values since it doesn't have types
 	cmake_compile_options = ''

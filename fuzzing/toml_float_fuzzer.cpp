@@ -1,4 +1,3 @@
-#include <charconv>
 #include <cmath>
 #include <cstddef>
 #include <cstdint>
@@ -7,10 +6,10 @@
 #include <cstring>
 #include <sstream>
 #include <string>
-#include <tuple>
-#include <utility>
 
 #include <toml++/toml.hpp>
+
+#include "../tests/reference_float.hpp"
 
 namespace
 {
@@ -18,45 +17,6 @@ namespace
 	{
 		std::fprintf(stderr, "%s: '%s', expected '%s'\n", what, actual.c_str(), expected.c_str());
 		std::abort();
-	}
-
-	template <typename T>
-	std::string reference(T val, bool relaxed)
-	{
-		std::string text = std::signbit(val) ? "-" : "";
-		val				 = std::abs(val);
-		if (val == T{})
-			return text + "0.0";
-
-		const auto scientific = [&](auto... precision)
-		{
-			char buf[64];
-			const auto str = std::string{ buf, std::to_chars(buf, buf + sizeof(buf), val, precision...).ptr };
-			const auto e   = str.find('e');
-			return std::pair{ str.substr(0, 1) + (e > 1u ? str.substr(2u, e - 2u) : std::string{}),
-							  std::stoi(str.substr(e + 1u)) };
-		};
-
-		auto [digits, exponent] = scientific(std::chars_format::scientific);
-		if (relaxed && digits.length() > 6u)
-			std::tie(digits, exponent) = scientific(std::chars_format::scientific, 5);
-		while (digits.length() > 1u && digits.back() == '0')
-			digits.pop_back();
-
-		if (exponent < -4 || exponent >= (relaxed ? 6 : 16))
-		{
-			text += digits.substr(0, 1);
-			if (digits.length() > 1u)
-				text += "." + digits.substr(1);
-			const auto magnitude = std::to_string(exponent < 0 ? -exponent : exponent);
-			return text + (exponent < 0 ? "e-" : "e+") + (magnitude.length() < 2u ? "0" : "") + magnitude;
-		}
-		if (exponent < 0)
-			return text + "0." + std::string(static_cast<std::size_t>(-exponent - 1), '0') + digits;
-		const auto whole = static_cast<std::size_t>(exponent) + 1u;
-		if (digits.length() <= whole)
-			return text + digits + std::string(whole - digits.length(), '0') + ".0";
-		return text + digits.substr(0, whole) + "." + digits.substr(whole);
 	}
 
 	std::string yaml_of(const std::string& text)
@@ -112,7 +72,7 @@ namespace
 			return;
 
 		const auto text		= printed(val, false);
-		const auto expected = reference(val, false);
+		const auto expected = reference_float(val, false);
 		if (text != expected)
 			fail("double", text, expected);
 		if (const auto toml_text = formatted<toml::toml_formatter>(val, false); toml_text != expected)
@@ -122,7 +82,7 @@ namespace
 		if (const auto yaml_text = formatted<toml::yaml_formatter>(val, false); yaml_text != yaml_of(expected))
 			fail("yaml_formatter", yaml_text, yaml_of(expected));
 
-		const auto relaxed = reference(val, true);
+		const auto relaxed = reference_float(val, true);
 		if (const auto relaxed_text = printed(val, true); relaxed_text != relaxed)
 			fail("relaxed double", relaxed_text, relaxed);
 		if (const auto yaml_text = formatted<toml::yaml_formatter>(val, true); yaml_text != yaml_of(relaxed))
@@ -138,11 +98,11 @@ namespace
 			return;
 
 		const auto text		= printed(val, false);
-		const auto expected = reference(val, false);
+		const auto expected = reference_float(val, false);
 		if (text != expected)
 			fail("float", text, expected);
-		if (const auto relaxed_text = printed(val, true); relaxed_text != reference(val, true))
-			fail("relaxed float", relaxed_text, reference(val, true));
+		if (const auto relaxed_text = printed(val, true); relaxed_text != reference_float(val, true))
+			fail("relaxed float", relaxed_text, reference_float(val, true));
 
 		if (const float back = std::strtof(text.c_str(), nullptr); !same_bits(back, val))
 			fail("float read back", printed(back, false), text);

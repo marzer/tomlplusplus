@@ -15,8 +15,12 @@
 
 #if TOML_ENABLE_WINDOWS_COMPAT
 	#define TOML_SA_VALUE_MESSAGE_WSTRING			TOML_SA_LIST_SEP "std::wstring"
+	#define TOML_SA_VALUE_MESSAGE_WSTRING_VIEW		TOML_SA_LIST_SEP "std::wstring_view"
+	#define TOML_SA_VALUE_MESSAGE_CONST_WCHAR		TOML_SA_LIST_SEP "const wchar_t*"
 #else
 	#define TOML_SA_VALUE_MESSAGE_WSTRING
+	#define TOML_SA_VALUE_MESSAGE_WSTRING_VIEW
+	#define TOML_SA_VALUE_MESSAGE_CONST_WCHAR
 #endif
 #if TOML_HAS_CHAR8
 	#define TOML_SA_VALUE_MESSAGE_U8STRING			TOML_SA_LIST_SEP "std::u8string"
@@ -53,18 +57,23 @@
 
 #define TOML_SA_VALUE_MESSAGE_LOSSY																			\
 	TOML_SA_LIST_NXT "A non-view type capable of (reasonably) representing a native TOML value type"		\
-	TOML_SA_LIST_BEG "any other integral type"																\
+	TOML_SA_LIST_BEG "any other non-character integral type"												\
 	TOML_SA_LIST_SEP "any floating-point type"																\
 	TOML_SA_VALUE_MESSAGE_CHRONO_LOSSY																		\
 	TOML_SA_LIST_END
 
-#define TOML_SA_VALUE_MESSAGE_VIEW																			\
+#define TOML_SA_VALUE_MESSAGE_VIEW_LIST(wide_view, wide_pointer)											\
 	TOML_SA_LIST_NXT "A compatible view type"																\
 	TOML_SA_LIST_BEG "std::string_view"																		\
 	TOML_SA_VALUE_MESSAGE_U8STRING_VIEW																		\
+	wide_view																								\
 	TOML_SA_LIST_SEP "const char*"																			\
 	TOML_SA_VALUE_MESSAGE_CONST_CHAR8																		\
+	wide_pointer																							\
 	TOML_SA_LIST_END
+
+#define TOML_SA_VALUE_MESSAGE_VIEW																			\
+	TOML_SA_VALUE_MESSAGE_VIEW_LIST("", "")
 
 #define TOML_SA_VALUE_MESSAGE_STRING_LIKE																	\
 	TOML_SA_LIST_NXT "A user-defined 'string-like' type (see toml::is_string_like)"							\
@@ -86,26 +95,42 @@
 	TOML_SA_VALUE_MESSAGE_VIEW																				\
 	TOML_SA_VALUE_MESSAGE_STRING_LIKE
 
+#define TOML_SA_VALUE_OR_FUNC_MESSAGE																		\
+	"The default value type of node::value_or() must be one of:"											\
+	TOML_SA_VALUE_MESSAGE_LOSSLESS																			\
+	TOML_SA_VALUE_MESSAGE_LOSSY																				\
+	TOML_SA_VALUE_MESSAGE_VIEW_LIST(TOML_SA_VALUE_MESSAGE_WSTRING_VIEW, TOML_SA_VALUE_MESSAGE_CONST_WCHAR)	\
+	TOML_SA_VALUE_MESSAGE_STRING_LIKE
+
 // clang-format on
 /// \endcond
 
 /// \cond
 TOML_IMPL_NAMESPACE_START
 {
+	// user-defined string-likes (see toml::is_string_like) provide their character data via data()/c_str()
+	// + length() when they have no conversion to std::string, or one via const char* (it stops at a nul)
+	template <typename T, typename... Args>
+	inline constexpr bool is_made_from_string_like =
+		std::is_same_v<T, std::string> && sizeof...(Args) == 1u && (is_string_like<Args> && ...)
+		&& (!std::is_constructible_v<std::string, Args&&...>
+			|| ((std::is_convertible_v<Args&&, const char*> && !std::is_convertible_v<Args&&, std::string>) && ...));
+
+	// unlike std::is_constructible, true for everything a cast can convert, such as a scoped enum to an integer
+	template <typename, typename T, typename... Args>
+	inline constexpr bool is_castable_from = false;
+	template <typename T, typename... Args>
+	inline constexpr bool is_castable_from<std::void_t<decltype(T(std::declval<Args>()...))>, T, Args...> = true;
+
 	template <typename T, typename...>
 	struct native_value_maker
 	{
-		template <typename... Args>
+		TOML_CONSTRAINED_TEMPLATE((is_made_from_string_like<T, Args...> || is_castable_from<void, T, Args...>),
+								  typename... Args)
 		TOML_NODISCARD
 		static T make(Args&&... args) noexcept(std::is_nothrow_constructible_v<T, Args&&...>)
 		{
-			// user-defined string-likes (see toml::is_string_like) provide their character data via data()/c_str()
-			// + length() when they have no conversion to std::string, or one via const char* (it stops at a nul)
-			if constexpr (std::is_same_v<T, std::string> && sizeof...(Args) == 1u && (is_string_like<Args> && ...)
-						  && (!std::is_constructible_v<std::string, Args&&...>
-							  || ((std::is_convertible_v<Args&&, const char*>
-								   && !std::is_convertible_v<Args&&, std::string>)
-								  && ...)))
+			if constexpr (is_made_from_string_like<T, Args...>)
 				return std::string{ string_like_to_view(args)... };
 			else
 				return T(static_cast<Args&&>(args)...);
@@ -115,7 +140,7 @@ TOML_IMPL_NAMESPACE_START
 	template <typename T>
 	struct native_value_maker<T, T>
 	{
-		template <typename U>
+		TOML_CONSTRAINED_TEMPLATE((std::is_constructible_v<T, U&&>), typename U)
 		TOML_NODISCARD
 		TOML_ALWAYS_INLINE
 		static U&& make(U&& val) noexcept
@@ -226,6 +251,11 @@ TOML_IMPL_NAMESPACE_START
 	// the first value past the int64_t range; its negative is the lowest int64_t
 	inline constexpr double two_to_the_63 = 9223372036854775808.0;
 
+	// always a power of two
+	template <typename Int, typename Float>
+	inline constexpr Float first_past_integer_range =
+		static_cast<Float>((integer_limits<Int>::max >> 1) + 1) * Float{ 2 };
+
 	template <typename T>
 	TOML_CONST_GETTER
 	inline optional<T> node_value_from_integer([[maybe_unused]] int64_t val) noexcept
@@ -253,7 +283,7 @@ TOML_IMPL_NAMESPACE_START
 
 		// int -> bool
 		else if constexpr (is_natively_one_of<T, bool>)
-			return static_cast<bool>(val);
+			return static_cast<T>(static_cast<bool>(val));
 
 		// int -> anything else
 		else
@@ -283,11 +313,17 @@ TOML_IMPL_NAMESPACE_START
 		// float -> int
 		else if constexpr (is_natively_one_of<T, int64_t>)
 		{
-			// uint64_t can hold floats past the int64_t range, which are always whole numbers
-			if constexpr (!value_traits<T>::is_signed && sizeof(T) >= sizeof(uint64_t))
+			// uint64_t and wider types can hold floats past the int64_t range, which are always whole numbers
+			if constexpr (sizeof(T) > sizeof(int64_t) || (!value_traits<T>::is_signed && sizeof(T) == sizeof(uint64_t)))
 			{
-				if (val >= two_to_the_63 && val < two_to_the_63 * 2.0)
+				constexpr auto limit = first_past_integer_range<underlying_type<T>, double>;
+				if (val >= two_to_the_63 && val < limit)
 					return { static_cast<T>(val) };
+				if constexpr (value_traits<T>::is_signed)
+				{
+					if (val < -two_to_the_63 && val >= -limit)
+						return { static_cast<T>(val) };
+				}
 			}
 
 			if (fpclassify(val) == fp_class::ok && val >= -two_to_the_63 && val < two_to_the_63
@@ -305,12 +341,8 @@ TOML_IMPL_NAMESPACE_START
 	TOML_CONST_GETTER
 	inline optional<T> node_value_from_boolean([[maybe_unused]] bool val) noexcept
 	{
-		// bool -> bool
-		if constexpr (is_natively_one_of<T, bool>)
-			return { val };
-
-		// bool -> int
-		else if constexpr (is_natively_one_of<T, int64_t>)
+		// bool -> bool or int
+		if constexpr (is_natively_one_of<T, bool, int64_t>)
 			return { static_cast<T>(val) };
 
 		// bool -> anything else
@@ -318,16 +350,60 @@ TOML_IMPL_NAMESPACE_START
 			return {};
 	}
 
+	// in some language modes the std traits are false for the built-in extended types
+	template <typename T>
+	inline constexpr bool is_integral_or_int128 = std::is_integral_v<T>
+#ifdef TOML_INT128
+											   || is_one_of<T, TOML_INT128, TOML_UINT128>
+#endif
+		;
+	template <typename T>
+	inline constexpr bool is_builtin_float = std::is_floating_point_v<T>
+#if TOML_ENABLE_FLOAT16
+										  || std::is_same_v<T, _Float16>
+#endif
+#ifdef __SIZEOF_FLOAT128__
+										  || std::is_same_v<T, __float128>
+#endif
+		;
+
 	// integers that can change value when converted to int64_t or double
-	template <typename T, bool = std::is_integral_v<T>>
+	template <typename T, bool = is_integral_or_int128<T>>
 	inline constexpr bool is_wide_integer = false;
 	template <typename T>
 	inline constexpr bool is_wide_integer<T, true> = sizeof(T) >= sizeof(int64_t);
 
-	template <typename ValueType, typename T>
+	// floats that can change value when converted to double
+	template <typename T, bool = is_builtin_float<T>>
+	inline constexpr bool is_wide_float = false;
+	template <typename T>
+	inline constexpr bool is_wide_float<T, true> = sizeof(T) > sizeof(double);
+
+	template <typename T, bool = std::is_enum_v<T>>
+	inline constexpr bool is_unscoped_enum = false;
+	template <typename T>
+	inline constexpr bool is_unscoped_enum<T, true> = std::is_convertible_v<T, std::underlying_type_t<T>>;
+
+	template <typename T>
+	using numeric_operand = std::conditional_t<is_unscoped_enum<T>, underlying_type<T>, T>;
+
+	template <typename ValueType, typename T, typename Number = numeric_operand<T>>
 	inline constexpr bool needs_numeric_comparison =
-		(std::is_same_v<ValueType, int64_t> && (std::is_floating_point_v<T> || is_wide_integer<T>))
-		|| (std::is_same_v<ValueType, double> && is_wide_integer<T>);
+		(std::is_same_v<ValueType, int64_t> && (is_builtin_float<Number> || is_wide_integer<Number>))
+		|| (std::is_same_v<ValueType, double> && (is_wide_float<Number> || is_wide_integer<Number>))
+		|| (std::is_same_v<ValueType, bool> && (is_builtin_float<Number> || is_integral_or_int128<Number>)
+			&& !std::is_same_v<Number, bool>);
+
+	template <typename T>
+	TOML_CONST_GETTER
+	inline numeric_order compare_same_type(T lhs, T rhs) noexcept
+	{
+		if (lhs < rhs)
+			return numeric_order::less;
+		if (lhs > rhs)
+			return numeric_order::greater;
+		return lhs == rhs ? numeric_order::equal : numeric_order::unordered; // nan
+	}
 
 	// compares as numbers: converting either operand to the other's type can change its value
 	template <typename Int, typename Float>
@@ -335,14 +411,13 @@ TOML_IMPL_NAMESPACE_START
 	inline numeric_order compare_integer_with_float(Int lhs, Float rhs) noexcept
 	{
 		static_assert(is_wide_integer<Int>);
-		static_assert(std::is_floating_point_v<Float>);
+		static_assert(is_builtin_float<Float>);
 
 		// a float16 can't hold 2^63
 		using wide = std::common_type_t<Float, double>;
 
-		// the first value past the integer's range
-		constexpr auto limit  = static_cast<wide>(Int{ 1 } << (std::numeric_limits<Int>::digits - 1)) * wide{ 2 };
-		constexpr auto lowest = std::is_signed_v<Int> ? -limit : wide{};
+		constexpr auto limit  = first_past_integer_range<Int, wide>;
+		constexpr auto lowest = integer_limits<Int>::min < Int{} ? -limit : wide{};
 		const auto widened	  = static_cast<wide>(rhs);
 		if (widened >= limit)
 			return numeric_order::less;
@@ -365,37 +440,53 @@ TOML_IMPL_NAMESPACE_START
 
 	template <typename T>
 	TOML_CONST_GETTER
-	inline numeric_order compare_numbers(int64_t lhs, T rhs) noexcept
+	inline numeric_order compare_with_number(int64_t lhs, T rhs) noexcept
 	{
-		if constexpr (std::is_floating_point_v<T>)
+		if constexpr (is_builtin_float<T>)
 			return compare_integer_with_float(lhs, rhs);
 		else
 		{
 			static_assert(is_wide_integer<T>);
 
-			if constexpr (std::is_unsigned_v<T>)
+			if constexpr (integer_limits<T>::min == T{})
 			{
 				if (lhs < 0)
 					return numeric_order::less;
 			}
 
-			const auto widened = static_cast<T>(lhs);
-			if (widened == rhs)
-				return numeric_order::equal;
-			return widened < rhs ? numeric_order::less : numeric_order::greater;
+			return compare_same_type(static_cast<T>(lhs), rhs);
 		}
 	}
 
 	template <typename T>
 	TOML_CONST_GETTER
-	inline numeric_order compare_numbers(double lhs, T rhs) noexcept
+	inline numeric_order compare_with_number(double lhs, T rhs) noexcept
 	{
-		const auto reversed = compare_integer_with_float(rhs, lhs);
-		if (reversed == numeric_order::less)
-			return numeric_order::greater;
-		if (reversed == numeric_order::greater)
-			return numeric_order::less;
-		return reversed;
+		if constexpr (is_wide_float<T>)
+			return compare_same_type(static_cast<T>(lhs), rhs);
+		else
+		{
+			const auto reversed = compare_integer_with_float(rhs, lhs);
+			if (reversed == numeric_order::less)
+				return numeric_order::greater;
+			if (reversed == numeric_order::greater)
+				return numeric_order::less;
+			return reversed;
+		}
+	}
+
+	template <typename T>
+	TOML_CONST_GETTER
+	inline numeric_order compare_with_number(bool lhs, T rhs) noexcept
+	{
+		return compare_same_type(static_cast<T>(lhs), rhs);
+	}
+
+	template <typename ValueType, typename T>
+	TOML_CONST_GETTER
+	inline numeric_order compare_numbers(ValueType lhs, T rhs) noexcept
+	{
+		return compare_with_number(lhs, static_cast<numeric_operand<T>>(rhs));
 	}
 
 #if TOML_ENABLE_CHRONO
@@ -412,13 +503,20 @@ TOML_IMPL_NAMESPACE_START
 
 #endif
 
-	template <typename...>
-	struct value_variadic_ctor_allowed : std::true_type
+	template <typename, typename T, typename... Args>
+	struct can_make_native_value : std::false_type
+	{};
+	template <typename T, typename... Args>
+	struct can_make_native_value<
+		std::void_t<decltype(native_value_maker<T, std::decay_t<Args>...>::make(std::declval<Args>()...))>,
+		T,
+		Args...> : std::true_type
 	{};
 
 	template <typename T, typename... Args>
-	struct value_variadic_ctor_allowed<value<T>, value<T>, Args...> : std::false_type
-	{};
+	inline constexpr bool value_variadic_ctor_allowed =
+		std::conjunction_v<std::bool_constant<!first_is_same<value<T>, remove_cvref<Args>...>>,
+						   can_make_native_value<void, T, Args...>>;
 }
 TOML_IMPL_NAMESPACE_END;
 /// \endcond
@@ -480,9 +578,7 @@ TOML_NAMESPACE_START
 		///
 		/// \tparam	Args	Constructor argument types.
 		/// \param 	args	Arguments to forward to the internal value's constructor.
-		TOML_HIDDEN_CONSTRAINT(
-			(impl::value_variadic_ctor_allowed<value<ValueType>, impl::remove_cvref<Args>...>::value),
-			typename... Args)
+		TOML_HIDDEN_CONSTRAINT((impl::value_variadic_ctor_allowed<ValueType, Args...>), typename... Args)
 		TOML_NODISCARD_CTOR
 		explicit value(Args&&... args)
 #if !TOML_DISABLE_NOEXCEPT_NOEXCEPT
@@ -501,8 +597,7 @@ TOML_NAMESPACE_START
 		/// \tparam	T		The initial value's type.
 		/// \param 	val		The initial value, forwarded to the internal value's constructor.
 		/// \param 	flags	The value's flags. toml::preserve_source_value_flags leaves them empty.
-		TOML_HIDDEN_CONSTRAINT((impl::value_variadic_ctor_allowed<value<ValueType>, impl::remove_cvref<T>>::value),
-							   typename T)
+		TOML_HIDDEN_CONSTRAINT((impl::value_variadic_ctor_allowed<ValueType, T>), typename T)
 		TOML_NODISCARD_CTOR
 		explicit value(T&& val, value_flags flags)
 #if !TOML_DISABLE_NOEXCEPT_NOEXCEPT
@@ -1034,7 +1129,8 @@ TOML_NAMESPACE_START
 		///
 		/// 		Integers compare with floating-point numbers, and signed integers with unsigned ones, as numbers,
 		/// 		in this operator and in the relational ones. `toml::value<int64_t>{ 1 } == 1.5` is false, and so
-		/// 		is `toml::value<int64_t>{ -1 } == UINT64_MAX`.
+		/// 		is `toml::value<int64_t>{ -1 } == UINT64_MAX`. A boolean compares with a number as 0 or 1, so
+		/// 		`toml::value<bool>{ true } == 2` is false.
 		TOML_PURE_GETTER
 		friend bool operator==(const value& lhs, value_arg rhs) noexcept
 		{
@@ -1139,6 +1235,15 @@ TOML_NAMESPACE_START
 		TOML_PURE_GETTER
 		friend bool operator==(const value& lhs, T rhs) noexcept
 		{
+			if constexpr (std::is_same_v<value_type, double> && impl::is_wide_float<T>)
+			{
+				// nan equals nan in the overload for double
+				const auto rounded = static_cast<double>(rhs);
+				if (!(lhs == rounded))
+					return false;
+				if (impl::fpclassify(rounded) == impl::fp_class::nan)
+					return true;
+			}
 			return impl::compare_numbers(lhs.val_, rhs) == impl::numeric_order::equal;
 		}
 		TOML_ASYMMETRICAL_EQUALITY_OPS(const value&,
@@ -1509,35 +1614,8 @@ TOML_NAMESPACE_START
 								   std::decay_t<T>>;
 			using traits = value_traits<value_type>;
 
-			// clang-format off
-
-			static_assert(
-				traits::is_native || traits::can_represent_native || traits::can_partially_represent_native,
-				"The default value type of node::value_or() must be one of:"
-				TOML_SA_VALUE_MESSAGE_LOSSLESS
-				TOML_SA_VALUE_MESSAGE_LOSSY
-
-				TOML_SA_LIST_NXT "A compatible view type"
-				TOML_SA_LIST_BEG "std::string_view"
-				#if TOML_HAS_CHAR8
-				TOML_SA_LIST_SEP "std::u8string_view"
-				#endif
-				#if TOML_ENABLE_WINDOWS_COMPAT
-				TOML_SA_LIST_SEP "std::wstring_view"
-				#endif
-				TOML_SA_LIST_SEP "const char*"
-				#if TOML_HAS_CHAR8
-				TOML_SA_LIST_SEP "const char8_t*"
-				#endif
-				#if TOML_ENABLE_WINDOWS_COMPAT
-				TOML_SA_LIST_SEP "const wchar_t*"
-				#endif
-				TOML_SA_LIST_END
-
-				TOML_SA_VALUE_MESSAGE_STRING_LIKE
-			);
-
-			// clang-format on
+			static_assert(traits::is_native || traits::can_represent_native || traits::can_partially_represent_native,
+						  TOML_SA_VALUE_OR_FUNC_MESSAGE);
 
 			// prevent additional compiler error spam when the static_assert fails by gating behind if constexpr
 			if constexpr (traits::is_native || traits::can_represent_native || traits::can_partially_represent_native)
@@ -1545,7 +1623,7 @@ TOML_NAMESPACE_START
 				if constexpr (traits::is_native)
 				{
 					if (type() == node_type_of<value_type>)
-						return *ref_cast<typename traits::native_type>(*this);
+						return static_cast<value_type>(*ref_cast<typename traits::native_type>(*this));
 				}
 				if (auto val = this->value<value_type>())
 					return *std::move(val);

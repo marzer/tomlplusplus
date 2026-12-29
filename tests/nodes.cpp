@@ -60,14 +60,6 @@ namespace
 	}
 
 	template <typename T>
-	std::string printed(const T& obj)
-	{
-		std::ostringstream ss;
-		ss << obj;
-		return std::move(ss).str();
-	}
-
-	template <typename T>
 	const volatile void* underlying_of(sample_nodes& s) noexcept
 	{
 		auto& n = sample_of<T>(s);
@@ -872,9 +864,9 @@ TEST_CASE("nodes - at_path() documented examples")
 	const toml::path path1{ "foo.bar[2]" };
 	const toml::path path2{ "foo.bar[4].kek" };
 	CHECK(config.at_path(path1) == 2);
-	CHECK(printed(config.at_path(path1.parent())) == "[ 0, 1, 2, [ 3 ], { kek = 4 } ]"sv);
+	CHECK(streamed(config.at_path(path1.parent())) == "[ 0, 1, 2, [ 3 ], { kek = 4 } ]"sv);
 	CHECK(config.at_path(path2) == 4);
-	CHECK(printed(config.at_path(path2.parent())) == "{ kek = 4 }"sv);
+	CHECK(streamed(config.at_path(path2.parent())) == "{ kek = 4 }"sv);
 }
 
 TEST_CASE("nodes - is_homogeneous() documented examples")

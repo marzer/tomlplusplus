@@ -481,7 +481,7 @@ TEST_CASE("parsing - strings (bytes within a 16-byte block)")
 			INFO(k.open << ", byte " << static_cast<unsigned>(c) << " after " << filler.length() << " bytes");
 			const auto column = 5u + k.open.length() + columns;
 			const auto doc = "a = " + std::string{ k.open } + filler + c + std::string{ tail } + std::string{ k.close };
-			const auto value   = std::string{ k.open.substr(multi_line ? 3u : 1u) } + filler + c + std::string{ tail };
+			const auto value   = filler + c + std::string{ tail };
 			const bool control = c != '\t' && (static_cast<unsigned char>(c) < 0x20u || c == '\x7F');
 
 			if (!multi_line && c == k.close[0])

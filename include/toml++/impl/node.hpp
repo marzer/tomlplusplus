@@ -701,48 +701,23 @@ TOML_NAMESPACE_START
 		/// \cond
 
 		template <typename Func, typename Node, typename T>
-		static constexpr bool can_visit = std::is_invocable_v<Func, ref_cast_type<T, Node>>;
+		struct can_visit : std::is_invocable<Func, ref_cast_type<T, Node>>
+		{};
+
+		template <typename Func, typename Node>
+		using can_visit_any = impl::node_types::any_of<can_visit, Func, Node>;
+
+		template <typename Func, typename Node>
+		using can_visit_all = impl::node_types::all_of<can_visit, Func, Node>;
 
 		template <typename Func, typename Node, typename T>
-		static constexpr bool can_visit_nothrow = std::is_nothrow_invocable_v<Func, ref_cast_type<T, Node>>;
+		struct visit_is_nothrow_one
+		{
+			static constexpr bool value =
+				!can_visit<Func, Node, T>::value || std::is_nothrow_invocable_v<Func, ref_cast_type<T, Node>>;
+		};
 
-		template <typename Func, typename Node>
-		static constexpr bool can_visit_any = can_visit<Func, Node, table>		 //
-										   || can_visit<Func, Node, array>		 //
-										   || can_visit<Func, Node, std::string> //
-										   || can_visit<Func, Node, int64_t>	 //
-										   || can_visit<Func, Node, double>		 //
-										   || can_visit<Func, Node, bool>		 //
-										   || can_visit<Func, Node, date>		 //
-										   || can_visit<Func, Node, time>		 //
-										   || can_visit<Func, Node, date_time>;
-
-		template <typename Func, typename Node>
-		static constexpr bool can_visit_all = can_visit<Func, Node, table>		 //
-										   && can_visit<Func, Node, array>		 //
-										   && can_visit<Func, Node, std::string> //
-										   && can_visit<Func, Node, int64_t>	 //
-										   && can_visit<Func, Node, double>		 //
-										   && can_visit<Func, Node, bool>		 //
-										   && can_visit<Func, Node, date>		 //
-										   && can_visit<Func, Node, time>		 //
-										   && can_visit<Func, Node, date_time>;
-
-		template <typename Func, typename Node, typename T>
-		static constexpr bool visit_is_nothrow_one = !can_visit<Func, Node, T> || can_visit_nothrow<Func, Node, T>;
-
-		template <typename Func, typename Node>
-		static constexpr bool visit_is_nothrow = visit_is_nothrow_one<Func, Node, table>	   //
-											  && visit_is_nothrow_one<Func, Node, array>	   //
-											  && visit_is_nothrow_one<Func, Node, std::string> //
-											  && visit_is_nothrow_one<Func, Node, int64_t>	   //
-											  && visit_is_nothrow_one<Func, Node, double>	   //
-											  && visit_is_nothrow_one<Func, Node, bool>		   //
-											  && visit_is_nothrow_one<Func, Node, date>		   //
-											  && visit_is_nothrow_one<Func, Node, time>		   //
-											  && visit_is_nothrow_one<Func, Node, date_time>;
-
-		template <typename Func, typename Node, typename T, bool = can_visit<Func, Node, T>>
+		template <typename Func, typename Node, typename T, bool = can_visit<Func, Node, T>::value>
 		struct visit_return_type_
 		{
 			using type = decltype(std::declval<Func>()(std::declval<ref_cast_type<T, Node>>()));
@@ -754,79 +729,80 @@ TOML_NAMESPACE_START
 		};
 
 		template <typename Func, typename Node, typename T>
-		using visit_return_type = typename visit_return_type_<Func, Node, T>::type;
+		struct visit_returns_value
+		{
+			using return_type = typename visit_return_type_<Func, Node, T>::type;
 
-		template <typename A, typename B>
-		using nonvoid = std::conditional_t<std::is_void_v<A>, B, A>;
+			static constexpr bool value = !std::is_void_v<return_type>;
+		};
 
-		// clang-format off
+		// the type returned for a node the visitor does not accept
+		template <typename Func, typename Node>
+		using visit_fallback_type = typename impl::node_types::any_of<visit_returns_value, Func, Node>::return_type;
 
 		template <typename Func, typename Node>
-		using visit_fallback_type =
-			nonvoid<visit_return_type<Func, Node, table>,
-			nonvoid<visit_return_type<Func, Node, array>,
-			nonvoid<visit_return_type<Func, Node, std::string>,
-			nonvoid<visit_return_type<Func, Node, int64_t>,
-			nonvoid<visit_return_type<Func, Node, double>,
-			nonvoid<visit_return_type<Func, Node, bool>,
-			nonvoid<visit_return_type<Func, Node, date>,
-			nonvoid<visit_return_type<Func, Node, time>,
-					visit_return_type<Func, Node, date_time>
-		>>>>>>>>;
+		struct visit_fallback_is_nothrow
+		{
+			static constexpr bool value =
+				impl::is_void_or_nothrow_default_constructible<visit_fallback_type<Func, Node>>;
+		};
 
-		// clang-format on
+		template <typename Func, typename Node>
+		static constexpr bool visit_is_nothrow =
+			impl::node_types::all_of<visit_is_nothrow_one, Func, Node>::value
+			&& std::disjunction_v<can_visit_all<Func, Node>, visit_fallback_is_nothrow<Func, Node>>;
 
 		template <typename Func, typename Node>
 		static decltype(auto) do_visit(Func&& visitor, Node&& n) noexcept(visit_is_nothrow<Func&&, Node&&>)
 		{
-			static_assert(can_visit_any<Func&&, Node&&>,
+			static_assert(can_visit_any<Func&&, Node&&>::value,
 						  "TOML node visitors must be invocable for at least one of the toml::node "
 						  "types:" TOML_SA_NODE_TYPE_LIST);
 
 			switch (n.type())
 			{
 				case node_type::table:
-					if constexpr (can_visit<Func&&, Node&&, table>)
+					if constexpr (can_visit<Func&&, Node&&, table>::value)
 						return static_cast<Func&&>(visitor)(ref_cast<table>(static_cast<Node&&>(n)));
 					break;
 
 				case node_type::array:
-					if constexpr (can_visit<Func&&, Node&&, array>)
+					if constexpr (can_visit<Func&&, Node&&, array>::value)
 						return static_cast<Func&&>(visitor)(ref_cast<array>(static_cast<Node&&>(n)));
 					break;
 
 				case node_type::string:
-					if constexpr (can_visit<Func&&, Node&&, std::string>)
+					if constexpr (can_visit<Func&&, Node&&, std::string>::value)
 						return static_cast<Func&&>(visitor)(ref_cast<std::string>(static_cast<Node&&>(n)));
 					break;
 
 				case node_type::integer:
-					if constexpr (can_visit<Func&&, Node&&, int64_t>)
+					if constexpr (can_visit<Func&&, Node&&, int64_t>::value)
 						return static_cast<Func&&>(visitor)(ref_cast<int64_t>(static_cast<Node&&>(n)));
 					break;
 
 				case node_type::floating_point:
-					if constexpr (can_visit<Func&&, Node&&, double>)
+					if constexpr (can_visit<Func&&, Node&&, double>::value)
 						return static_cast<Func&&>(visitor)(ref_cast<double>(static_cast<Node&&>(n)));
 					break;
 
 				case node_type::boolean:
-					if constexpr (can_visit<Func&&, Node&&, bool>)
+					if constexpr (can_visit<Func&&, Node&&, bool>::value)
 						return static_cast<Func&&>(visitor)(ref_cast<bool>(static_cast<Node&&>(n)));
 					break;
 
 				case node_type::date:
-					if constexpr (can_visit<Func&&, Node&&, date>)
+					if constexpr (can_visit<Func&&, Node&&, date>::value)
 						return static_cast<Func&&>(visitor)(ref_cast<date>(static_cast<Node&&>(n)));
 					break;
 
 				case node_type::time:
-					if constexpr (can_visit<Func&&, Node&&, time>)
+					if constexpr (can_visit<Func&&, Node&&, time>::value)
 						return static_cast<Func&&>(visitor)(ref_cast<time>(static_cast<Node&&>(n)));
 					break;
 
 				case node_type::date_time:
-					if constexpr (can_visit<Func&&, Node&&, date_time>)
+					if constexpr (can_visit<Func&&, Node&&, date_time>::value)
 						return static_cast<Func&&>(visitor)(ref_cast<date_time>(static_cast<Node&&>(n)));
 					break;
 
@@ -834,7 +810,7 @@ TOML_NAMESPACE_START
 				default: TOML_UNREACHABLE;
 			}
 
-			if constexpr (!can_visit_all<Func&&, Node&&>)
+			if constexpr (!can_visit_all<Func&&, Node&&>::value)
 			{
 				using return_type = visit_fallback_type<Func&&, Node&&>;
 

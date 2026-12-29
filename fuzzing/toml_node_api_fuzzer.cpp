@@ -6,23 +6,24 @@
 #include <cstdint>
 #include <sstream>
 #include <string>
+#include <string_view>
 #include <utility>
 
 #include <fuzzer/FuzzedDataProvider.h>
 
-#include <toml++/toml.hpp>
+#include "checks.hpp"
+
+using namespace fuzz;
 
 namespace
 {
-	constexpr std::uint8_t max_entries = 12u;
-	constexpr std::uint8_t max_key_len = 24u;
-	constexpr std::uint8_t max_elems   = 6u;
-	constexpr std::uint8_t max_ops	   = 40u;
-	constexpr unsigned max_depth	   = 3u;
+	constexpr std::uint8_t max_entries	  = 12u;
+	constexpr std::uint8_t max_key_len	  = 24u;
+	constexpr std::uint8_t max_string_len = 48u;
+	constexpr std::uint8_t max_elems	  = 6u;
+	constexpr std::uint8_t max_ops		  = 40u;
+	constexpr unsigned max_depth		  = 4u;
 
-	std::string make_key(FuzzedDataProvider& fdp);
-	toml::date make_date(FuzzedDataProvider& fdp);
-	toml::time make_time(FuzzedDataProvider& fdp);
 	toml::array make_array(FuzzedDataProvider& fdp, unsigned depth);
 	toml::table make_table(FuzzedDataProvider& fdp, unsigned depth);
 
@@ -50,36 +51,48 @@ namespace
 		return t;
 	}
 
+	toml::date_time make_date_time(FuzzedDataProvider& fdp)
+	{
+		const auto d = make_date(fdp);
+		const auto t = make_time(fdp);
+		if (fdp.ConsumeBool())
+			return toml::date_time{ d, t };
+		return toml::date_time{ d,
+								t,
+								toml::time_offset{ fdp.ConsumeIntegralInRange<int>(-23, 23),
+												   fdp.ConsumeIntegralInRange<int>(-59, 59) } };
+	}
+
+	// passes the value it makes to add
+	template <typename Func>
+	void make_value(FuzzedDataProvider& fdp, unsigned depth, Func&& add)
+	{
+		switch (fdp.ConsumeIntegralInRange<std::uint8_t>(0u, 8u))
+		{
+			case 0u: add(fdp.ConsumeIntegralInRange<std::int64_t>(-1'000'000, 1'000'000)); break;
+			case 1u: add(fdp.ConsumeFloatingPointInRange(-1.0e6, 1.0e6)); break;
+			case 2u: add(fdp.ConsumeBool()); break;
+			case 3u: add(fdp.ConsumeBytesAsString(fdp.ConsumeIntegralInRange<std::uint8_t>(0u, max_string_len))); break;
+			case 4u: add(make_date(fdp)); break;
+			case 5u: add(make_time(fdp)); break;
+			case 6u: add(make_date_time(fdp)); break;
+			default:
+				if (depth >= max_depth)
+					break;
+				if (fdp.ConsumeBool())
+					add(make_array(fdp, depth + 1u));
+				else
+					add(make_table(fdp, depth + 1u));
+				break;
+		}
+	}
+
 	toml::array make_array(FuzzedDataProvider& fdp, unsigned depth)
 	{
 		toml::array arr;
 		const auto count = fdp.ConsumeIntegralInRange<std::uint8_t>(0u, max_elems);
 		for (std::uint8_t i = 0u; i < count && fdp.remaining_bytes() > 2u; i++)
-		{
-			switch (fdp.ConsumeIntegralInRange<std::uint8_t>(0u, 6u))
-			{
-				case 0u:
-					arr.emplace_back<std::int64_t>(fdp.ConsumeIntegralInRange<std::int64_t>(-1'000'000, 1'000'000));
-					break;
-				case 1u: arr.emplace_back<double>(fdp.ConsumeFloatingPointInRange(-1.0e6, 1.0e6)); break;
-				case 2u: arr.emplace_back<bool>(fdp.ConsumeBool()); break;
-				case 3u:
-					arr.emplace_back<std::string>(
-						fdp.ConsumeBytesAsString(fdp.ConsumeIntegralInRange<std::uint8_t>(0u, 32u)));
-					break;
-				case 4u: arr.emplace_back<toml::date>(make_date(fdp)); break;
-				case 5u: arr.emplace_back<toml::time>(make_time(fdp)); break;
-				default:
-					if (depth < max_depth)
-					{
-						if (fdp.ConsumeBool())
-							arr.push_back(make_array(fdp, depth + 1u));
-						else
-							arr.push_back(make_table(fdp, depth + 1u));
-					}
-					break;
-			}
-		}
+			make_value(fdp, depth, [&](auto&& val) { arr.push_back(std::move(val)); });
 		return arr;
 	}
 
@@ -90,29 +103,7 @@ namespace
 		for (std::uint8_t i = 0u; i < count && fdp.remaining_bytes() > 2u; i++)
 		{
 			const auto key = make_key(fdp);
-			switch (fdp.ConsumeIntegralInRange<std::uint8_t>(0u, 7u))
-			{
-				case 0u:
-					tbl.insert_or_assign(key, fdp.ConsumeIntegralInRange<std::int64_t>(-1'000'000, 1'000'000));
-					break;
-				case 1u: tbl.insert_or_assign(key, fdp.ConsumeFloatingPointInRange(-1.0e6, 1.0e6)); break;
-				case 2u: tbl.insert_or_assign(key, fdp.ConsumeBool()); break;
-				case 3u:
-					tbl.insert_or_assign(key,
-										 fdp.ConsumeBytesAsString(fdp.ConsumeIntegralInRange<std::uint8_t>(0u, 32u)));
-					break;
-				case 4u: tbl.insert_or_assign(key, make_date(fdp)); break;
-				case 5u: tbl.insert_or_assign(key, make_time(fdp)); break;
-				default:
-					if (depth < max_depth)
-					{
-						if (fdp.ConsumeBool())
-							tbl.insert_or_assign(key, make_array(fdp, depth + 1u));
-						else
-							tbl.insert_or_assign(key, make_table(fdp, depth + 1u));
-					}
-					break;
-			}
+			make_value(fdp, depth, [&](auto&& val) { tbl.insert_or_assign(key, std::move(val)); });
 		}
 		return tbl;
 	}
@@ -127,6 +118,45 @@ namespace
 		}
 		return nullptr;
 	}
+
+	bool is_utf8(std::string_view str)
+	{
+		toml::impl::utf8_decoder decoder;
+		for (const auto c : str)
+		{
+			decoder(c);
+			if (decoder.error())
+				return false;
+		}
+		return decoder.has_codepoint();
+	}
+
+	// TOML can only hold strings and keys that are valid UTF-8
+	bool is_representable(const toml::node& n)
+	{
+		if (const auto* str = n.as_string())
+			return is_utf8(str->get());
+
+		if (const auto* arr = n.as_array())
+		{
+			for (const auto& elem : *arr)
+			{
+				if (!is_representable(elem))
+					return false;
+			}
+		}
+
+		if (const auto* tbl = n.as_table())
+		{
+			for (auto&& [key, value] : *tbl)
+			{
+				if (!is_utf8(key) || !is_representable(value))
+					return false;
+			}
+		}
+
+		return true;
+	}
 }
 
 extern "C" int LLVMFuzzerTestOneInput(const std::uint8_t* data, const std::size_t size)
@@ -135,40 +165,9 @@ extern "C" int LLVMFuzzerTestOneInput(const std::uint8_t* data, const std::size_
 	std::ostringstream oss;
 
 	// phase A: construct a document from typed, bounded operations
-	toml::table root;
-	const auto entries = fdp.ConsumeIntegralInRange<std::uint8_t>(1u, max_entries);
-	for (std::uint8_t i = 0u; i < entries && fdp.remaining_bytes() > 2u; i++)
-	{
-		const auto key = make_key(fdp);
-		switch (fdp.ConsumeIntegralInRange<std::uint8_t>(0u, 8u))
-		{
-			case 0u: root.insert_or_assign(key, fdp.ConsumeIntegralInRange<std::int64_t>(-1'000'000, 1'000'000)); break;
-			case 1u: root.insert_or_assign(key, fdp.ConsumeFloatingPointInRange(-1.0e6, 1.0e6)); break;
-			case 2u: root.insert_or_assign(key, fdp.ConsumeBool()); break;
-			case 3u:
-				root.insert_or_assign(key, fdp.ConsumeBytesAsString(fdp.ConsumeIntegralInRange<std::uint8_t>(0u, 48u)));
-				break;
-			case 4u: root.insert_or_assign(key, make_date(fdp)); break;
-			case 5u: root.insert_or_assign(key, make_time(fdp)); break;
-			case 6u:
-			{
-				const auto d = make_date(fdp);
-				const auto t = make_time(fdp);
-				if (fdp.ConsumeBool())
-					root.insert_or_assign(key, toml::date_time{ d, t });
-				else
-					root.insert_or_assign(
-						key,
-						toml::date_time{ d,
-										 t,
-										 toml::time_offset{ fdp.ConsumeIntegralInRange<int>(-23, 23),
-															fdp.ConsumeIntegralInRange<int>(-59, 59) } });
-				break;
-			}
-			case 7u: root.insert_or_assign(key, make_array(fdp, 0u)); break;
-			default: root.insert_or_assign(key, make_table(fdp, 0u)); break;
-		}
-	}
+	auto root = make_table(fdp, 0u);
+	if (is_representable(root))
+		check_round_trip({}, root);
 
 	// phase B: bounded mutation and navigation
 	const auto op_count = fdp.ConsumeIntegralInRange<std::uint8_t>(1u, max_ops);
@@ -290,5 +289,7 @@ extern "C" int LLVMFuzzerTestOneInput(const std::uint8_t* data, const std::size_
 		}
 	}
 
+	if (is_representable(root))
+		check_round_trip({}, root);
 	return 0;
 }

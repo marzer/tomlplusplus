@@ -72,7 +72,11 @@ def main():
     build_dirs = [d.resolve() for d in args.build_dirs]
     profiles = []
     for build_dir in build_dirs:
-        found = sorted((build_dir / r'profiles').glob(r'*.profraw'))
+        binary = build_dir / r'tests' / r'tomlplusplus_tests'
+        # older profiles come from an earlier build
+        found = sorted(
+            p for p in (build_dir / r'profiles').glob(r'*.profraw') if p.stat().st_mtime >= binary.stat().st_mtime
+        )
         if not found:
             sys.exit(
                 rf'error: no profiles in {build_dir / "profiles"}; configure with tomlplusplus_COVERAGE=ON and run ctest'

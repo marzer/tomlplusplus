@@ -6,137 +6,44 @@
 #include "tests.hpp"
 TOML_DISABLE_SPAM_WARNINGS;
 
+namespace
+{
+	template <typename Array>
+	void check_array_forwarding(Array&& arr)
+	{
+		static_cast<Array&&>(arr).for_each([](auto&& elem, size_t) noexcept
+										   { assert_forwarded_like<Array&&, decltype(elem)>(); });
+		static_cast<Array&&>(arr).for_each([](size_t, auto&& elem) noexcept
+										   { assert_forwarded_like<Array&&, decltype(elem)>(); });
+		static_cast<Array&&>(arr).for_each([](auto&& elem) noexcept
+										   { assert_forwarded_like<Array&&, decltype(elem)>(); });
+	}
+
+	template <typename Table>
+	void check_table_forwarding(Table&& tbl)
+	{
+		static_cast<Table&&>(tbl).for_each([](const toml::key&, auto&& elem) noexcept
+										   { assert_forwarded_like<Table&&, decltype(elem)>(); });
+		static_cast<Table&&>(tbl).for_each([](auto&& elem) noexcept
+										   { assert_forwarded_like<Table&&, decltype(elem)>(); });
+	}
+}
+
 TEST_CASE("array::for_each")
 {
 	toml::array arr{ 0, 1, 2, 3.0, "four", "five", 6 };
 
 	// check lvalue propagates correctly
-	static_cast<array&>(arr).for_each(
-		[](auto&& elem, size_t) noexcept
-		{
-			using elem_ref_type = decltype(elem);
-			static_assert(std::is_lvalue_reference_v<elem_ref_type>);
-
-			using elem_type = std::remove_reference_t<elem_ref_type>;
-			static_assert(!std::is_const_v<elem_type>);
-			static_assert(!std::is_volatile_v<elem_type>);
-		});
-	static_cast<array&>(arr).for_each(
-		[](size_t, auto&& elem) noexcept
-		{
-			using elem_ref_type = decltype(elem);
-			static_assert(std::is_lvalue_reference_v<elem_ref_type>);
-
-			using elem_type = std::remove_reference_t<elem_ref_type>;
-			static_assert(!std::is_const_v<elem_type>);
-			static_assert(!std::is_volatile_v<elem_type>);
-		});
-	static_cast<array&>(arr).for_each(
-		[](auto&& elem) noexcept
-		{
-			using elem_ref_type = decltype(elem);
-			static_assert(std::is_lvalue_reference_v<elem_ref_type>);
-
-			using elem_type = std::remove_reference_t<elem_ref_type>;
-			static_assert(!std::is_const_v<elem_type>);
-			static_assert(!std::is_volatile_v<elem_type>);
-		});
+	check_array_forwarding(static_cast<array&>(arr));
 
 	// check rvalue propagates correctly
-	static_cast<array&&>(arr).for_each(
-		[](auto&& elem, size_t) noexcept
-		{
-			using elem_ref_type = decltype(elem);
-			static_assert(std::is_rvalue_reference_v<elem_ref_type>);
-
-			using elem_type = std::remove_reference_t<elem_ref_type>;
-			static_assert(!std::is_const_v<elem_type>);
-			static_assert(!std::is_volatile_v<elem_type>);
-		});
-	static_cast<array&&>(arr).for_each(
-		[](size_t, auto&& elem) noexcept
-		{
-			using elem_ref_type = decltype(elem);
-			static_assert(std::is_rvalue_reference_v<elem_ref_type>);
-
-			using elem_type = std::remove_reference_t<elem_ref_type>;
-			static_assert(!std::is_const_v<elem_type>);
-			static_assert(!std::is_volatile_v<elem_type>);
-		});
-	static_cast<array&&>(arr).for_each(
-		[](auto&& elem) noexcept
-		{
-			using elem_ref_type = decltype(elem);
-			static_assert(std::is_rvalue_reference_v<elem_ref_type>);
-
-			using elem_type = std::remove_reference_t<elem_ref_type>;
-			static_assert(!std::is_const_v<elem_type>);
-			static_assert(!std::is_volatile_v<elem_type>);
-		});
+	check_array_forwarding(static_cast<array&&>(arr));
 
 	// check const lvalue propagates correctly
-	static_cast<const array&>(arr).for_each(
-		[](auto&& elem, size_t) noexcept
-		{
-			using elem_ref_type = decltype(elem);
-			static_assert(std::is_lvalue_reference_v<elem_ref_type>);
-
-			using elem_type = std::remove_reference_t<elem_ref_type>;
-			static_assert(std::is_const_v<elem_type>);
-			static_assert(!std::is_volatile_v<elem_type>);
-		});
-	static_cast<const array&>(arr).for_each(
-		[](size_t, auto&& elem) noexcept
-		{
-			using elem_ref_type = decltype(elem);
-			static_assert(std::is_lvalue_reference_v<elem_ref_type>);
-
-			using elem_type = std::remove_reference_t<elem_ref_type>;
-			static_assert(std::is_const_v<elem_type>);
-			static_assert(!std::is_volatile_v<elem_type>);
-		});
-	static_cast<const array&>(arr).for_each(
-		[](auto&& elem) noexcept
-		{
-			using elem_ref_type = decltype(elem);
-			static_assert(std::is_lvalue_reference_v<elem_ref_type>);
-
-			using elem_type = std::remove_reference_t<elem_ref_type>;
-			static_assert(std::is_const_v<elem_type>);
-			static_assert(!std::is_volatile_v<elem_type>);
-		});
+	check_array_forwarding(static_cast<const array&>(arr));
 
 	// check const rvalue propagates correctly
-	static_cast<const array&&>(arr).for_each(
-		[](auto&& elem, size_t) noexcept
-		{
-			using elem_ref_type = decltype(elem);
-			static_assert(std::is_rvalue_reference_v<elem_ref_type>);
-
-			using elem_type = std::remove_reference_t<elem_ref_type>;
-			static_assert(std::is_const_v<elem_type>);
-			static_assert(!std::is_volatile_v<elem_type>);
-		});
-	static_cast<const array&&>(arr).for_each(
-		[](size_t, auto&& elem) noexcept
-		{
-			using elem_ref_type = decltype(elem);
-			static_assert(std::is_rvalue_reference_v<elem_ref_type>);
-
-			using elem_type = std::remove_reference_t<elem_ref_type>;
-			static_assert(std::is_const_v<elem_type>);
-			static_assert(!std::is_volatile_v<elem_type>);
-		});
-	static_cast<const array&&>(arr).for_each(
-		[](auto&& elem) noexcept
-		{
-			using elem_ref_type = decltype(elem);
-			static_assert(std::is_rvalue_reference_v<elem_ref_type>);
-
-			using elem_type = std::remove_reference_t<elem_ref_type>;
-			static_assert(std::is_const_v<elem_type>);
-			static_assert(!std::is_volatile_v<elem_type>);
-		});
+	check_array_forwarding(static_cast<const array&&>(arr));
 
 	// check noexcept - func(elem, i)
 	{
@@ -227,92 +134,16 @@ TEST_CASE("table::for_each")
 			   { "six", 6 } };
 
 	// check lvalue propagates correctly
-	static_cast<table&>(tbl).for_each(
-		[](const toml::key&, auto&& elem) noexcept
-		{
-			using elem_ref_type = decltype(elem);
-			static_assert(std::is_lvalue_reference_v<elem_ref_type>);
-
-			using elem_type = std::remove_reference_t<elem_ref_type>;
-			static_assert(!std::is_const_v<elem_type>);
-			static_assert(!std::is_volatile_v<elem_type>);
-		});
-	static_cast<table&>(tbl).for_each(
-		[](auto&& elem) noexcept
-		{
-			using elem_ref_type = decltype(elem);
-			static_assert(std::is_lvalue_reference_v<elem_ref_type>);
-
-			using elem_type = std::remove_reference_t<elem_ref_type>;
-			static_assert(!std::is_const_v<elem_type>);
-			static_assert(!std::is_volatile_v<elem_type>);
-		});
+	check_table_forwarding(static_cast<table&>(tbl));
 
 	// check rvalue propagates correctly
-	static_cast<table&&>(tbl).for_each(
-		[](const toml::key&, auto&& elem) noexcept
-		{
-			using elem_ref_type = decltype(elem);
-			static_assert(std::is_rvalue_reference_v<elem_ref_type>);
-
-			using elem_type = std::remove_reference_t<elem_ref_type>;
-			static_assert(!std::is_const_v<elem_type>);
-			static_assert(!std::is_volatile_v<elem_type>);
-		});
-	static_cast<table&&>(tbl).for_each(
-		[](auto&& elem) noexcept
-		{
-			using elem_ref_type = decltype(elem);
-			static_assert(std::is_rvalue_reference_v<elem_ref_type>);
-
-			using elem_type = std::remove_reference_t<elem_ref_type>;
-			static_assert(!std::is_const_v<elem_type>);
-			static_assert(!std::is_volatile_v<elem_type>);
-		});
+	check_table_forwarding(static_cast<table&&>(tbl));
 
 	// check const lvalue propagates correctly
-	static_cast<const table&>(tbl).for_each(
-		[](const toml::key&, auto&& elem) noexcept
-		{
-			using elem_ref_type = decltype(elem);
-			static_assert(std::is_lvalue_reference_v<elem_ref_type>);
-
-			using elem_type = std::remove_reference_t<elem_ref_type>;
-			static_assert(std::is_const_v<elem_type>);
-			static_assert(!std::is_volatile_v<elem_type>);
-		});
-	static_cast<const table&>(tbl).for_each(
-		[](auto&& elem) noexcept
-		{
-			using elem_ref_type = decltype(elem);
-			static_assert(std::is_lvalue_reference_v<elem_ref_type>);
-
-			using elem_type = std::remove_reference_t<elem_ref_type>;
-			static_assert(std::is_const_v<elem_type>);
-			static_assert(!std::is_volatile_v<elem_type>);
-		});
+	check_table_forwarding(static_cast<const table&>(tbl));
 
 	// check const rvalue propagates correctly
-	static_cast<const table&&>(tbl).for_each(
-		[](const toml::key&, auto&& elem) noexcept
-		{
-			using elem_ref_type = decltype(elem);
-			static_assert(std::is_rvalue_reference_v<elem_ref_type>);
-
-			using elem_type = std::remove_reference_t<elem_ref_type>;
-			static_assert(std::is_const_v<elem_type>);
-			static_assert(!std::is_volatile_v<elem_type>);
-		});
-	static_cast<const table&&>(tbl).for_each(
-		[](auto&& elem) noexcept
-		{
-			using elem_ref_type = decltype(elem);
-			static_assert(std::is_rvalue_reference_v<elem_ref_type>);
-
-			using elem_type = std::remove_reference_t<elem_ref_type>;
-			static_assert(std::is_const_v<elem_type>);
-			static_assert(!std::is_volatile_v<elem_type>);
-		});
+	check_table_forwarding(static_cast<const table&&>(tbl));
 
 	// check noexcept - func(key, value)
 	{
@@ -496,6 +327,18 @@ TEST_CASE("arrays - for_each on an empty array never calls the visitor")
 	CHECK(!called);
 }
 
+TEST_CASE("arrays - for_each visitors can erase the last element")
+{
+	array arr{ table{}, 1, table{ { "a", 1 } } };
+	arr.for_each(
+		[&](size_t i, auto&&)
+		{
+			if (i + 1u == arr.size())
+				arr.pop_back();
+		});
+	CHECK(arr == array{ table{}, 1 });
+}
+
 TEST_CASE("arrays - for_each noexcept with visitors for specific types")
 {
 	array arr{ 1, "two", 3 };
@@ -512,6 +355,53 @@ TEST_CASE("arrays - for_each noexcept with visitors for specific types")
 }
 
 #if !TOML_RETURN_BOOL_FROM_FOR_EACH_BROKEN
+
+namespace
+{
+	template <bool IsNothrow>
+	struct keep_going
+	{
+		explicit operator bool() const noexcept(IsNothrow)
+		{
+#if TOML_COMPILER_HAS_EXCEPTIONS
+			if constexpr (!IsNothrow)
+				throw std::runtime_error{ "converted to bool" };
+			else
+#endif
+				return true;
+		}
+	};
+}
+
+TEST_CASE("arrays - for_each noexcept with a result that throws when converted to bool")
+{
+	array arr{ 1, "two", 3 };
+
+	const auto elem_index = [](auto&&, size_t) noexcept { return keep_going<false>{}; };
+	const auto index_elem = [](size_t, auto&&) noexcept { return keep_going<false>{}; };
+	const auto elem		  = [](const toml::value<std::string>&) noexcept { return keep_going<false>{}; };
+	static_assert(!noexcept(arr.for_each(elem_index)));
+	static_assert(!noexcept(arr.for_each(index_elem)));
+	static_assert(!noexcept(arr.for_each(elem)));
+	static_assert(!noexcept(std::as_const(arr).for_each(elem)));
+	static_assert(!noexcept(std::move(arr).for_each(elem)));
+	static_assert(!noexcept(std::move(std::as_const(arr)).for_each(elem)));
+
+	const auto nothrow_elem_index = [](auto&&, size_t) noexcept { return keep_going<true>{}; };
+	const auto nothrow_index_elem = [](size_t, auto&&) noexcept { return keep_going<true>{}; };
+	const auto nothrow_elem		  = [](auto&&) noexcept { return keep_going<true>{}; };
+	const auto not_a_bool		  = [](auto&&) noexcept { return std::string{}; };
+	static_assert(noexcept(arr.for_each(nothrow_elem_index)));
+	static_assert(noexcept(arr.for_each(nothrow_index_elem)));
+	static_assert(noexcept(arr.for_each(nothrow_elem)));
+	static_assert(noexcept(arr.for_each(not_a_bool)));
+
+#if TOML_COMPILER_HAS_EXCEPTIONS
+	CHECK_THROWS_AS(arr.for_each(elem_index), std::runtime_error);
+	CHECK_THROWS_AS(arr.for_each(index_elem), std::runtime_error);
+	CHECK_THROWS_AS(arr.for_each(elem), std::runtime_error);
+#endif
+}
 
 TEST_CASE("arrays - for_each stops when the visitor returns false")
 {
@@ -662,6 +552,31 @@ TEST_CASE("tables - for_each noexcept with visitors for specific types")
 }
 
 #if !TOML_RETURN_BOOL_FROM_FOR_EACH_BROKEN
+
+TEST_CASE("tables - for_each noexcept with a result that throws when converted to bool")
+{
+	table tbl{ { "a", 1 }, { "b", "two" }, { "c", 3 } };
+
+	const auto key_and_value = [](const toml::key&, auto&&) noexcept { return keep_going<false>{}; };
+	const auto value_only	 = [](const toml::value<std::string>&) noexcept { return keep_going<false>{}; };
+	static_assert(!noexcept(tbl.for_each(key_and_value)));
+	static_assert(!noexcept(tbl.for_each(value_only)));
+	static_assert(!noexcept(std::as_const(tbl).for_each(value_only)));
+	static_assert(!noexcept(std::move(tbl).for_each(value_only)));
+	static_assert(!noexcept(std::move(std::as_const(tbl)).for_each(value_only)));
+
+	const auto nothrow_key_and_value = [](const toml::key&, auto&&) noexcept { return keep_going<true>{}; };
+	const auto nothrow_value_only	 = [](auto&&) noexcept { return keep_going<true>{}; };
+	const auto not_a_bool			 = [](auto&&) noexcept { return std::string{}; };
+	static_assert(noexcept(tbl.for_each(nothrow_key_and_value)));
+	static_assert(noexcept(tbl.for_each(nothrow_value_only)));
+	static_assert(noexcept(tbl.for_each(not_a_bool)));
+
+#if TOML_COMPILER_HAS_EXCEPTIONS
+	CHECK_THROWS_AS(tbl.for_each(key_and_value), std::runtime_error);
+	CHECK_THROWS_AS(tbl.for_each(value_only), std::runtime_error);
+#endif
+}
 
 TEST_CASE("tables - for_each stops when the visitor returns false")
 {

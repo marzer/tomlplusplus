@@ -133,6 +133,63 @@ bool parsing_should_fail(std::string_view test_file, uint32_t test_line, std::st
 TOML_NODISCARD
 std::string quoted_control_character(char c);
 
+// empty if the document does not parse
+TOML_NODISCARD
+std::optional<table> parse_quietly(std::string_view toml_str);
+
+// empty if the document parses
+TOML_NODISCARD
+std::optional<parse_error> parse_failure(function_view<parse_result()> parse);
+
+template <typename T>
+std::string streamed(const T& val)
+{
+	std::ostringstream ss;
+	ss << val;
+	return std::move(ss).str();
+}
+
+// expected has the sign of (lhs - rhs)
+template <typename L, typename R>
+void check_ordering(const L& lhs, const R& rhs, int expected)
+{
+	INFO("'" << lhs << "' vs '" << rhs << "'");
+	CHECK((lhs == rhs) == (expected == 0));
+	CHECK((lhs != rhs) == (expected != 0));
+	CHECK((lhs < rhs) == (expected < 0));
+	CHECK((lhs <= rhs) == (expected <= 0));
+	CHECK((lhs > rhs) == (expected > 0));
+	CHECK((lhs >= rhs) == (expected >= 0));
+	CHECK((rhs == lhs) == (expected == 0));
+	CHECK((rhs != lhs) == (expected != 0));
+	CHECK((rhs < lhs) == (expected > 0));
+	CHECK((rhs <= lhs) == (expected >= 0));
+	CHECK((rhs > lhs) == (expected < 0));
+	CHECK((rhs >= lhs) == (expected <= 0));
+}
+
+// fails to compile unless Node is a reference with the value category and constness of Source
+template <typename Source, typename Node>
+constexpr void assert_forwarded_like() noexcept
+{
+	static_assert(std::is_reference_v<Source> && std::is_reference_v<Node>);
+	static_assert(std::is_lvalue_reference_v<Node> == std::is_lvalue_reference_v<Source>);
+	static_assert(std::is_const_v<std::remove_reference_t<Node>> == std::is_const_v<std::remove_reference_t<Source>>);
+	static_assert(!std::is_volatile_v<std::remove_reference_t<Node>>);
+}
+
+// equal, or both nan
+template <typename L, typename R>
+bool same_value(const L& lhs, const R& rhs)
+{
+	if constexpr (std::is_floating_point_v<R>)
+	{
+		if (std::isnan(rhs))
+			return lhs != lhs; // NOLINT(misc-redundant-expression)
+	}
+	return lhs == rhs;
+}
+
 TOML_PURE_GETTER
 constexpr std::string_view trim_file_path(std::string_view sv) noexcept
 {
@@ -246,13 +303,15 @@ inline bool parse_expected_value(std::string_view test_file,
 				}
 
 				// check the raw value
-				REQUIRE(nv.node()->value<value_type>() == expected);
-				REQUIRE(nv.node()->value_or(T{}) == expected);
-				REQUIRE(nv.as<value_type>()->get() == expected);
-				REQUIRE(nv.value<value_type>() == expected);
-				REQUIRE(nv.value_or(T{}) == expected);
-				REQUIRE(nv.ref<value_type>() == expected);
-				REQUIRE(nv.node()->ref<value_type>() == expected);
+				INFO("saw "sv << nv);
+				static const T fallback{}; // static because gcc 11 thinks a local's empty optional is uninitialised
+				REQUIRE(same_value(nv.node()->value<value_type>(), expected));
+				REQUIRE(same_value(nv.node()->value_or(fallback), expected));
+				REQUIRE(same_value(nv.as<value_type>()->get(), expected));
+				REQUIRE(same_value(nv.value<value_type>(), expected));
+				REQUIRE(same_value(nv.value_or(fallback), expected));
+				REQUIRE(same_value(nv.ref<value_type>(), expected));
+				REQUIRE(same_value(nv.node()->ref<value_type>(), expected));
 
 				// check the table relops
 				REQUIRE(tbl == table{ { { "val"sv, expected } } });
@@ -352,7 +411,7 @@ inline bool parse_expected_value(std::string_view test_file,
 										   REQUIRE(nv.as<value_type>());
 										   REQUIRE(nv.node()->type() == impl::node_type_of<T>);
 
-										   if (value_ok && nv.ref<value_type>() != expected)
+										   if (value_ok && !same_value(nv.ref<value_type>(), expected))
 										   {
 											   value_ok = false;
 											   FORCE_FAIL("Value was not the same after round-tripping"sv);

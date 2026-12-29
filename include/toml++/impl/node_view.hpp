@@ -70,7 +70,10 @@ TOML_NAMESPACE_START
 
 		/// \cond
 		template <typename Func>
-		static constexpr bool visit_is_nothrow = noexcept(std::declval<viewed_type*>()->visit(std::declval<Func>()));
+		static constexpr bool visit_is_nothrow =
+			noexcept(std::declval<viewed_type*>()->visit(std::declval<Func>()))
+			&& impl::is_void_or_nothrow_default_constructible<decltype(std::declval<viewed_type*>()->visit(
+				std::declval<Func>()))>;
 		/// \endcond
 
 	  public:

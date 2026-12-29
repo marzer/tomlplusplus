@@ -270,6 +270,8 @@ TOML_NAMESPACE_START
 		using vector_type			= std::vector<impl::node_ptr>;
 		using vector_iterator		= typename vector_type::iterator;
 		using const_vector_iterator = typename vector_type::const_iterator;
+		friend class TOML_PARSER_TYPENAME;
+
 		vector_type elems_;
 
 		TOML_NODISCARD_CTOR
@@ -837,62 +839,46 @@ TOML_NAMESPACE_START
 		/// \cond
 
 		template <typename Func, typename Array, typename T>
-		using can_for_each = std::disjunction<std::is_invocable<Func, impl::for_each_ref<T, Array>, size_t>,
-											  std::is_invocable<Func, size_t, impl::for_each_ref<T, Array>>,
-											  std::is_invocable<Func, impl::for_each_ref<T, Array>>>;
-
-		template <typename Func, typename Array, typename T>
-		using can_for_each_nothrow = std::conditional_t<
-			// first form
-			std::is_invocable_v<Func, impl::for_each_ref<T, Array>, size_t>,
-			std::is_nothrow_invocable<Func, impl::for_each_ref<T, Array>, size_t>,
-			std::conditional_t<
-				// second form
-				std::is_invocable_v<Func, size_t, impl::for_each_ref<T, Array>>,
-				std::is_nothrow_invocable<Func, size_t, impl::for_each_ref<T, Array>>,
-				std::conditional_t<
-					// third form
-					std::is_invocable_v<Func, impl::for_each_ref<T, Array>>,
-					std::is_nothrow_invocable<Func, impl::for_each_ref<T, Array>>,
-					std::false_type>>>;
+		struct can_for_each : std::disjunction<std::is_invocable<Func, impl::for_each_ref<T, Array>, size_t>,
+											   std::is_invocable<Func, size_t, impl::for_each_ref<T, Array>>,
+											   std::is_invocable<Func, impl::for_each_ref<T, Array>>>
+		{};
 
 		template <typename Func, typename Array>
-		using can_for_each_any = std::disjunction<can_for_each<Func, Array, table>,
-												  can_for_each<Func, Array, array>,
-												  can_for_each<Func, Array, std::string>,
-												  can_for_each<Func, Array, int64_t>,
-												  can_for_each<Func, Array, double>,
-												  can_for_each<Func, Array, bool>,
-												  can_for_each<Func, Array, date>,
-												  can_for_each<Func, Array, time>,
-												  can_for_each<Func, Array, date_time>>;
+		using can_for_each_any = impl::node_types::any_of<can_for_each, Func, Array>;
 
 		template <typename Func, typename Array, typename T>
-		using for_each_is_nothrow_one = std::disjunction<std::negation<can_for_each<Func, Array, T>>, //
-														 can_for_each_nothrow<Func, Array, T>>;
+		struct for_each_is_nothrow_one
+			: std::conditional_t<
+				  // first form
+				  std::is_invocable_v<Func, impl::for_each_ref<T, Array>, size_t>,
+				  impl::for_each_call_is_nothrow<Func, impl::for_each_ref<T, Array>, size_t>,
+				  std::conditional_t<
+					  // second form
+					  std::is_invocable_v<Func, size_t, impl::for_each_ref<T, Array>>,
+					  impl::for_each_call_is_nothrow<Func, size_t, impl::for_each_ref<T, Array>>,
+					  std::conditional_t<
+						  // third form
+						  std::is_invocable_v<Func, impl::for_each_ref<T, Array>>,
+						  impl::for_each_call_is_nothrow<Func, impl::for_each_ref<T, Array>>,
+						  // not called
+						  std::true_type>>>
+		{};
 
 		template <typename Func, typename Array>
-		using for_each_is_nothrow = std::conjunction<for_each_is_nothrow_one<Func, Array, table>,
-													 for_each_is_nothrow_one<Func, Array, array>,
-													 for_each_is_nothrow_one<Func, Array, std::string>,
-													 for_each_is_nothrow_one<Func, Array, int64_t>,
-													 for_each_is_nothrow_one<Func, Array, double>,
-													 for_each_is_nothrow_one<Func, Array, bool>,
-													 for_each_is_nothrow_one<Func, Array, date>,
-													 for_each_is_nothrow_one<Func, Array, time>,
-													 for_each_is_nothrow_one<Func, Array, date_time>>;
+		using for_each_is_nothrow = impl::node_types::all_of<for_each_is_nothrow_one, Func, Array>;
 
 #if !TOML_RETURN_BOOL_FROM_FOR_EACH_BROKEN
 
 		// false stops the loop
-		template <typename Array, typename Func, typename Elem>
+		template <typename Array, typename T, typename Func>
 		TOML_NODISCARD
 		static bool for_each_visit([[maybe_unused]] Func&& visitor,
-								   [[maybe_unused]] Elem&& elem,
+								   [[maybe_unused]] impl::for_each_ref<T, Array> elem,
 								   [[maybe_unused]] size_t i) //
-			noexcept(for_each_is_nothrow_one<Func&&, Array, Elem&&>::value)
+			noexcept(for_each_is_nothrow_one<Func&&, Array, T>::value)
 		{
-			using elem_ref = impl::for_each_ref<Elem&&, Array>;
+			using elem_ref = impl::for_each_ref<T, Array>;
 			static_assert(std::is_reference_v<elem_ref>);
 
 			// func(elem, i)
@@ -910,6 +896,19 @@ TOML_NAMESPACE_START
 			// visitor not compatible with this particular type
 			else
 				return true;
+		}
+
+		template <typename Array, typename Func, typename Node, typename... T>
+		TOML_NODISCARD
+		static bool for_each_visit_node(Func&& visitor, Node&& elem, size_t i, impl::type_list<T...>) //
+			noexcept(for_each_is_nothrow<Func&&, Array>::value)
+		{
+			// read first, because the visitor may erase the element
+			const auto type = elem.type();
+			return (
+				(type != impl::node_type_of<T>
+				 || for_each_visit<Array, T>(static_cast<Func&&>(visitor), ref_cast<T>(static_cast<Node&&>(elem)), i))
+				&& ...);
 		}
 
 #endif
@@ -964,21 +963,10 @@ TOML_NAMESPACE_START
 						});
 
 #else
-				const auto keep_going =
-					static_cast<node_ref>(static_cast<Array&&>(arr)[i])
-						.visit(
-							[&](auto&& elem) //
-// left out for MSVC's "legacy lambda processor", which can't compile it
-#if !TOML_DISABLE_CONDITIONAL_NOEXCEPT_LAMBDA
-							noexcept(for_each_is_nothrow_one<Func&&, Array&&, decltype(elem)>::value)
-#endif
-							{
-								return array::for_each_visit<Array&&>(static_cast<Func&&>(visitor),
-																	  static_cast<decltype(elem)>(elem),
-																	  i);
-							});
-
-				if (!keep_going)
+				if (!for_each_visit_node<Array&&>(static_cast<Func&&>(visitor),
+												  static_cast<node_ref>(static_cast<Array&&>(arr)[i]),
+												  i,
+												  impl::node_types{}))
 					return;
 #endif
 			}
@@ -1382,7 +1370,7 @@ TOML_NAMESPACE_START
 		/// 		 end()
 		///
 		/// \attention The return value will always be `end()` if the input value was a null toml::node_view,
-		/// 		   because no insertion can take place. This is the only circumstance in which this can occur.
+		/// 		   because no insertion can take place.
 		template <typename ElemType>
 		iterator insert(const_iterator pos,
 						size_t count,
@@ -1430,10 +1418,11 @@ TOML_NAMESPACE_START
 			new_elems.reserve(static_cast<size_t>(distance));
 			for (auto it = first; it != last; ++it)
 			{
-				if (impl::is_null_node_view(*it))
+				auto&& elem = *it;
+				if (impl::is_null_node_view(elem))
 					continue;
 
-				new_elems.push_back(impl::make_node(*it, flags));
+				new_elems.push_back(impl::make_node(static_cast<decltype(elem)>(elem), flags));
 			}
 			return iterator{ insert_range_at(const_vector_iterator{ pos }, std::move(new_elems)) };
 		}
@@ -1493,8 +1482,9 @@ TOML_NAMESPACE_START
 				impl::is_native<type> || impl::is_one_of<type, table, array>,
 				"The template type argument of array::emplace() must be one of:" TOML_SA_UNWRAPPED_NODE_TYPE_LIST);
 
-			return iterator{ insert_at(const_vector_iterator{ pos },
-									   impl::node_ptr{ new impl::wrap_node<type>{ static_cast<Args&&>(args)... } }) };
+			return iterator{ insert_at(
+				const_vector_iterator{ pos },
+				impl::node_ptr{ impl::make_emplaced_node<ElemType>(static_cast<Args&&>(args)...) }) };
 		}
 
 		/// \brief	Replaces the element at a specific position in the array with a different value.
@@ -1610,7 +1600,7 @@ TOML_NAMESPACE_START
 			}
 			else
 			{
-				auto ptr = new impl::wrap_node<unwrapped_type>{ static_cast<Args&&>(args)... };
+				auto ptr = impl::make_emplaced_node<ElemType>(static_cast<Args&&>(args)...);
 				insert_at_back(impl::node_ptr{ ptr });
 				return *ptr;
 			}

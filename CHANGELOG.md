@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## v3.5.3
 
 **Fixes**
 
@@ -10,6 +10,48 @@
 - Fixed `toml::inserter` failing to compile in repeated inserts (#350) (@edengilbertus)
 - Fixed wrong results when comparing values with 64-bit integers (#351) (@edengilbertus)
 - Fixed floats above the `int64_t` range not converting to `uint64_t`
+- Fixed wrong results when emplacing a `toml::inserter`
+- Fixed wrong results when comparing `value<bool>` with numbers
+- Fixed wrong results when comparing values with 128-bit numbers
+- Fixed wrong results when comparing `value<double>` with `long double`
+- Fixed wrong results when comparing values with unscoped enums
+- Fixed floats above the `int64_t` range not converting to `__int128`
+- Fixed `value_or()` not compiling with some enums
+- Fixed `toml::value` appearing constructible from any type
+- Fixed wrong minutes when creating a `time_offset` from `uint8_t`
+- Fixed `date_time::to_chrono()` failing with 128-bit durations
+- Fixed wrong results from `to_chrono()` for years above 32767
+- Fixed `toml::parse_file()` returning an empty table for `/proc` files
+- Fixed numbers longer than 126 characters failing to parse
+- Fixed some misleading parse error messages
+- Fixed crash when `table::emplace_hint()` arguments use the same table
+- Fixed `table::insert()` reading each element of a range twice
+- Fixed `array::insert()` reading each element of a range twice
+- Fixed table insertion not compiling with some key types
+- Fixed corrupted `path_component` after a failed key assignment
+- Fixed `std::terminate()` when a visitor's return type throws
+- Fixed const `is_homogeneous()` clearing `first_nonmatch` on success
+- Fixed subnormal floats printing as zero with denormals-are-zero set
+- Fixed `-0.0` losing its sign when built with `-ffast-math`
+- Fixed compile error in code with a global name `abi`
+- Fixed compile errors when `min` and `max` are macros
+- Fixed compile error with `TOML_ENABLE_PARSER=0` and no exceptions
+- Fixed the C++ module not compiling with `TOML_ENABLE_PARSER=0`
+- Fixed flag operators missing from the C++ module
+- Fixed unrecognised `-fchar8_t` error when building with old compilers
+- Fixed link errors when using a library built without exceptions
+- Fixed Meson's CMake package when using absolute install paths
+- Fixed Meson's CMake package for Windows shared libraries
+- Fixed CMake packages with modules ignoring the architecture
+
+**Performance improvements**
+
+- Faster parsing of keys and values
+- Faster parsing of non-ASCII text
+- Faster TOML formatting of strings
+- Faster TOML formatting of small float arrays
+- Faster formatting of floats with few decimal places
+- Faster compiles when using `for_each()`
 
 ## v3.5.2
 

@@ -140,7 +140,8 @@ TOML_NAMESPACE_START
 			key_ref() = rhs;
 		else
 		{
-			store_key(rhs, value_storage_);
+			// copied first, so that a failed allocation leaves the index intact
+			store_key(std::string{ rhs }, value_storage_);
 			type_ = path_component_type::key;
 		}
 
@@ -162,38 +163,6 @@ TOML_NAMESPACE_END;
 //#=====================================================================================================================
 //# toml::path
 //#=====================================================================================================================
-
-TOML_ANON_NAMESPACE_START
-{
-	TOML_INTERNAL_LINKAGE
-	bool parse_path_into(std::string_view path_str, std::vector<path_component> & components)
-	{
-		const auto original_size = components.size();
-
-		static constexpr auto on_key = [](void* data, std::string_view key) -> bool
-		{
-			auto& comps = *static_cast<std::vector<path_component>*>(data);
-			comps.emplace_back(key);
-			return true;
-		};
-
-		static constexpr auto on_index = [](void* data, size_t index) -> bool
-		{
-			auto& comps = *static_cast<std::vector<path_component>*>(data);
-			comps.emplace_back(index);
-			return true;
-		};
-
-		if (!impl::parse_path(path_str, &components, on_key, on_index))
-		{
-			components.resize(original_size);
-			return false;
-		}
-
-		return true;
-	}
-}
-TOML_ANON_NAMESPACE_END;
 
 TOML_NAMESPACE_START
 {
@@ -231,7 +200,20 @@ TOML_NAMESPACE_START
 	TOML_EXTERNAL_LINKAGE
 	path::path(std::string_view str) //
 	{
-		TOML_ANON_NAMESPACE::parse_path_into(str, components_);
+		static constexpr auto on_key = [](void* data, std::string_view key) -> bool
+		{
+			static_cast<std::vector<path_component>*>(data)->emplace_back(key);
+			return true;
+		};
+
+		static constexpr auto on_index = [](void* data, size_t index) -> bool
+		{
+			static_cast<std::vector<path_component>*>(data)->emplace_back(index);
+			return true;
+		};
+
+		if (!impl::parse_path(str, &components_, on_key, on_index))
+			components_.clear();
 	}
 
 #if TOML_ENABLE_WINDOWS_COMPAT

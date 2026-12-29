@@ -87,7 +87,7 @@ TEST_CASE("user feedback")
 		// - a malformed UTF-8 sequence in a comment
 		// - a malformed UTF-8 sequence during a KVP
 		// - overlong numeric literals
-		// all should fail to parse, but correctly issue an error (not crash!)
+		// all but the last should fail to parse, but correctly issue an error (not crash!)
 
 		parsing_should_fail(FILE_LINE_ARGS, "#\xf1\x63", "1:2: Encountered invalid UTF-8 sequence"sv);
 		parsing_should_fail(FILE_LINE_ARGS,
@@ -106,10 +106,10 @@ TEST_CASE("user feedback")
 			"\x0c\x0c\x0c\x0c\x0c\x0c\x0c\x0c\x0c\x0c\x0c\x0c\x0c\x0c\x0c\x0c\x0c\x0c\x0c\x0c\x0c\x0c\x0c\x0c"
 			"\x0c\x0c\x0c\x0c\x0c\x0c\x0c\x0c\x0c\x0c' 'ml'\n\n%\x87",
 			R"(1:15: Error while parsing literal string: vertical tabs '\v' and form-feeds '\f' are not legal line breaks in TOML)"sv);
-		parsing_should_fail(
+		parsing_should_succeed(
 			FILE_LINE_ARGS,
 			R"(t =[ 9, 2, 1,"r", 100000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000.0 ])",
-			"1:19: Error while parsing value: numeric value too long to identify type - cannot exceed 126 characters"sv);
+			[](table&& tbl) { CHECK(tbl["t"][4] == 1e137); });
 	}
 
 	SECTION("tomlplusplus/issues/67") // https://github.com/marzer/tomlplusplus/issues/67

@@ -136,11 +136,11 @@
 	</Type>
 
 	<Type Name="toml::v3::noex::parse_result">
-		<DisplayString Condition="!err_">{*reinterpret_cast&lt;toml::v3::table*&gt;(&amp;storage_.bytes)}</DisplayString>
-		<DisplayString Condition="err_">{*reinterpret_cast&lt;toml::v3::noex::parse_error*&gt;(&amp;storage_.bytes)}</DisplayString>
+		<DisplayString Condition="!err_">{table_}</DisplayString>
+		<DisplayString Condition="err_">{error_}</DisplayString>
 		<Expand>
-			<Item Name="[table]" Condition="!err_">*reinterpret_cast&lt;toml::v3::table*&gt;(&amp;storage_.bytes)</Item>
-			<Item Name="[error]" Condition="err_">*reinterpret_cast&lt;toml::v3::noex::parse_error*&gt;(&amp;storage_.bytes)</Item>
+			<Item Name="[table]" Condition="!err_">table_</Item>
+			<Item Name="[error]" Condition="err_">error_</Item>
 		</Expand>
 	</Type>
 

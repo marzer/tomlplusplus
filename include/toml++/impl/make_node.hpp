@@ -205,6 +205,20 @@ TOML_IMPL_NAMESPACE_START
 	template <typename T, typename... Args>
 	using emplaced_type_or =
 		std::conditional_t<std::is_void_v<remove_cvref<T>>, emplaced_type_of<Args...>, remove_cvref<T>>;
+
+	template <typename T, typename... Args>
+	TOML_NODISCARD
+	auto* make_emplaced_node(Args && ... args)
+	{
+		// with an explicit type, an inserter is an argument for its constructor
+		if constexpr (std::is_void_v<remove_cvref<T>> && (is_inserter<Args> && ...))
+			return make_node_impl(static_cast<Args&&>(args)...);
+		else
+		{
+			using type = remove_cvref<unwrap_node<emplaced_type_or<T, Args&&...>>>;
+			return new wrap_node<type>{ static_cast<Args&&>(args)... };
+		}
+	}
 }
 TOML_IMPL_NAMESPACE_END;
 /// \endcond

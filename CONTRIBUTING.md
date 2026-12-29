@@ -80,7 +80,8 @@ A warning that such a build reports in library code is fixed, or suppressed wher
 ### Locales
 
 The tests run once per locale, and a run whose locale isn't installed is reported as skipped. On Debian and Ubuntu,
-`sudo apt install locales-all` installs all of them.
+`sudo apt install locales-all` installs all of them. Set `TOMLPLUSPLUS_REQUIRE_LOCALES` to make a missing locale a
+failure, as CI does.
 
 ### Writing tests
 
@@ -130,9 +131,12 @@ The fuzzers are:
   result. It then prints each document that parses, and checks that the printed text parses to an equal table.
 - `toml_float_fuzzer` checks the exact text that floats print as: the shortest digits that read back as the same value,
   in the layout the formatters use.
-- `toml_at_path_fuzzer` builds a `toml::path` from its input and looks it up in a document.
-- `toml_parse_sources_fuzzer` parses with a source path, from files, and from streams that fail part-way.
-- `toml_node_api_fuzzer` builds tables and arrays, then modifies, compares and prints them.
+- `toml_at_path_fuzzer` builds a `toml::path` from its input and looks it up in a document. It checks that the string and
+  the path select the same node, and that the printed path parses to an equal one.
+- `toml_parse_sources_fuzzer` parses with a source path, from files, and from streams, and checks that they all give the
+  same result. It also checks that a stream that throws part-way gives an error.
+- `toml_node_api_fuzzer` builds tables and arrays, then modifies, compares and prints them. It checks that the printed
+  document parses to an equal table.
 
 `toml_no_exceptions_fuzzer` and `toml_parse_sources_no_exceptions_fuzzer` are the same code as `toml_fuzzer` and
 `toml_parse_sources_fuzzer`, built without exceptions and with assertions and unreleased TOML features on. They need

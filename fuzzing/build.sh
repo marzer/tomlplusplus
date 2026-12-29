@@ -1,7 +1,10 @@
 #!/usr/bin/env bash
-cd "$SRC/tomlplusplus" || exit 1
+set -eu
+
+cd "$SRC/tomlplusplus"
 mkdir -p build
-cmake -S . -B build -DBUILD_FUZZER=ON && cmake --build build --target install
+cmake -S . -B build -DBUILD_FUZZER=ON
+cmake --build build --target install
 
 # Build the corpus using the existing toml files in the source
 mkdir -p corpus

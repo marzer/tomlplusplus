@@ -18,33 +18,6 @@ namespace
 #endif
 	}
 
-	std::optional<parse_error> parse_failure(std::string_view doc, std::string_view source_path)
-	{
-#if TOML_EXCEPTIONS
-		try
-		{
-			static_cast<void>(toml::parse(doc, source_path));
-		}
-		catch (const parse_error& err)
-		{
-			return err;
-		}
-		return {};
-#else
-		auto result = toml::parse(doc, source_path);
-		if (result)
-			return {};
-		return std::move(result).error();
-#endif
-	}
-
-	std::string streamed(const parse_error& err)
-	{
-		std::ostringstream ss;
-		ss << err;
-		return std::move(ss).str();
-	}
-
 	bool ends_with_a_whole_code_point(std::string_view text)
 	{
 		size_t continuation_bytes = {};
@@ -137,7 +110,7 @@ TEST_CASE("parse errors - stream output")
 
 TEST_CASE("parse errors - from the parser")
 {
-	const auto err = parse_failure("enabled = trUe"sv, "bad.toml"sv);
+	const auto err = parse_failure([] { return toml::parse("enabled = trUe"sv, "bad.toml"sv); });
 	REQUIRE(err);
 	CHECK(err->description() == "Error while parsing boolean: expected 'true', saw 'trU'"sv);
 	CHECK(err->source().begin == source_position{ 1, 13 });
@@ -149,10 +122,58 @@ TEST_CASE("parse errors - from the parser")
 			 "'bad.toml')");
 }
 
+TEST_CASE("parse errors - unquoted words")
+{
+	static constexpr auto no_type = "1:5: Error while parsing value: could not determine value type"sv;
+
+	SECTION("a word that is no keyword has no value type, whatever letter it starts with")
+	{
+		static constexpr std::string_view words[] = { "hello"sv, "null"sv,		"None"sv,  "nano"sv,
+													  "foo"sv,	 "Foo"sv,		"fa1se"sv, "today"sv,
+													  "Truth"sv, "t\xC3\xA9"sv, "info"sv,  "in-place"sv };
+		for (const auto word : words)
+		{
+			INFO(word);
+			parsing_should_fail(FILE_LINE_ARGS, "a = "s + std::string{ word }, no_type);
+			parsing_should_fail(FILE_LINE_ARGS, "a = "s + std::string{ word } + "\n", no_type);
+		}
+		parsing_should_fail(FILE_LINE_ARGS,
+							"a = [ foo ]"sv,
+							"1:7: Error while parsing value: could not determine value type"sv);
+	}
+
+	SECTION("a word close to a keyword gets that keyword's error")
+	{
+		parsing_should_fail(FILE_LINE_ARGS,
+							"a = True"sv,
+							"1:5: Error while parsing boolean: expected 'true', saw 'T'"sv);
+		parsing_should_fail(FILE_LINE_ARGS, "a = tru"sv, "1:8: Error while parsing boolean: encountered end-of-file"sv);
+		parsing_should_fail(FILE_LINE_ARGS,
+							"a = truex"sv,
+							"1:9: Error while parsing boolean: expected end of value, saw 'x'"sv);
+		parsing_should_fail(FILE_LINE_ARGS,
+							"a = NaN"sv,
+							"1:5: Error while parsing floating-point: expected 'nan', saw 'N'"sv);
+		parsing_should_fail(FILE_LINE_ARGS,
+							"a = Na"sv,
+							"1:5: Error while parsing floating-point: expected 'nan', saw 'N'"sv);
+	}
+
+	SECTION("a sign makes it a number")
+	{
+		parsing_should_fail(FILE_LINE_ARGS,
+							"a = +inx"sv,
+							"1:8: Error while parsing floating-point: expected 'inf', saw '+inx'"sv);
+		parsing_should_fail(FILE_LINE_ARGS,
+							"a = -info"sv,
+							"1:9: Error while parsing floating-point: expected end of value, saw 'o'"sv);
+	}
+}
+
 TEST_CASE("parse errors - long descriptions are truncated")
 {
 	const std::string key(600u, 'k');
-	const auto err = parse_failure(key + " = 1\n" + key + " = 2\n", "long.toml"sv);
+	const auto err = parse_failure([&] { return toml::parse(key + " = 1\n" + key + " = 2\n", "long.toml"sv); });
 	REQUIRE(err);
 	const auto full = "Error while parsing key-value pair: cannot redefine existing integer '" + key + "'";
 	const auto desc = err->description();
@@ -173,10 +194,14 @@ TEST_CASE("parse errors - long descriptions are not cut inside a code point")
 				key += character;
 			const auto quoted = '"' + key + '"';
 
-			const auto err = parse_failure(quoted + " = 1\n" + quoted + " = 2\n", "long.toml"sv);
+			const auto doc = quoted + " = 1\n" + quoted + " = 2\n";
+			const auto err = parse_failure([&] { return toml::parse(doc, "long.toml"sv); });
 			REQUIRE(err);
-			CHECK(err->description().length() > 400u);
-			CHECK(ends_with_a_whole_code_point(err->description()));
+			const auto full = "Error while parsing key-value pair: cannot redefine existing integer '" + quoted + "'";
+			const auto desc = err->description();
+			CHECK(desc.length() > 400u);
+			CHECK(ends_with_a_whole_code_point(desc));
+			CHECK(std::string_view{ full }.substr(0u, desc.length()) == desc);
 		}
 	}
 }

@@ -318,13 +318,6 @@ TEST_CASE("parse_result - node views")
 
 TEST_CASE("parse_result - stream output")
 {
-	const auto streamed = [](const auto& val)
-	{
-		std::ostringstream ss;
-		ss << val;
-		return std::move(ss).str();
-	};
-
 	SECTION("success prints the table")
 	{
 		const auto result = "a = 1\nb = 'two'"_toml;

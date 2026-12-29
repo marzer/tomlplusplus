@@ -375,7 +375,7 @@ TEST_CASE("values - an integer compares with a floating-point number as numbers"
 	}
 }
 
-TEST_CASE("values - 64-bit integers compare with floats and with each other as numbers")
+TEST_CASE("values - wide integers and floats compare as numbers")
 {
 	static constexpr auto check_less = [](const auto& lower, const auto& higher)
 	{
@@ -458,6 +458,30 @@ TEST_CASE("values - 64-bit integers compare with floats and with each other as n
 		check_less(uint64_t{ 1 }, value<int64_t>{ 2 });
 	}
 
+	SECTION("unscoped enums")
+	{
+		enum small_enum : int
+		{
+			small_one = 1,
+			small_two = 2
+		};
+		check_equal(value<bool>{ true }, small_one);
+		check_less(value<bool>{ true }, small_two);
+		check_less(value<bool>{ false }, small_two);
+		check_equal(value<int64_t>{ 2 }, small_two);
+		check_equal(value<double>{ 2.0 }, small_two);
+
+		enum wide_enum : uint64_t
+		{
+			wide_inexact = 9007199254740993u,
+			wide_highest = 18446744073709551615u
+		};
+		check_less(value<bool>{ true }, wide_highest);
+		check_less(value<int64_t>{ -1 }, wide_highest);
+		check_less(value<double>{ 9007199254740992.0 }, wide_inexact);
+		check_less(wide_highest, value<double>{ 18446744073709551616.0 });
+	}
+
 	SECTION("narrower integers and bools")
 	{
 		check_equal(value<double>{ 1.0 }, 1);
@@ -466,7 +490,104 @@ TEST_CASE("values - 64-bit integers compare with floats and with each other as n
 		check_less(value<double>{ 1.0 }, 2);
 		check_less(value<int64_t>{ -1 }, 1u);
 	}
+
+#if LDBL_MANT_DIG > DBL_MANT_DIG
+	SECTION("a float value and a long double")
+	{
+		using limits = std::numeric_limits<long double>;
+
+		check_equal(value<double>{ 0.1 }, static_cast<long double>(0.1));
+		check_less(value<double>{ 1.0 }, 1.0L + limits::epsilon());
+		check_less(1.0L - limits::epsilon(), value<double>{ 1.0 });
+		check_less((limits::max)(), value<double>{ std::numeric_limits<double>::infinity() });
+
+		const value<double> nan{ std::numeric_limits<double>::quiet_NaN() };
+		CHECK_SYMMETRIC_EQUAL(nan, limits::quiet_NaN());
+		CHECK_SYMMETRIC_RELOP(nan, <=, limits::quiet_NaN(), false);
+		CHECK_SYMMETRIC_INEQUAL(nan, 1.0L);
+		CHECK_SYMMETRIC_INEQUAL(value<double>{ 1.0 }, limits::quiet_NaN());
+	}
+#endif
+
+#ifdef TOML_INT128
+	SECTION("128-bit integers")
+	{
+		const auto two_to_the_64 = TOML_INT128{ 1 } << 64;
+		check_less(value<int64_t>{ 0 }, two_to_the_64);
+		check_less(-two_to_the_64, value<int64_t>{ 0 });
+		check_less(value<int64_t>{ -1 }, TOML_UINT128{ 0u });
+		check_equal(value<int64_t>{ -1 }, TOML_INT128{ -1 });
+
+		check_equal(value<double>{ 18446744073709551616.0 }, two_to_the_64);
+		check_less(value<double>{ 18446744073709551616.0 }, two_to_the_64 + 1);
+		check_less(value<double>{ -0.5 }, TOML_UINT128{ 0u });
+		check_less(TOML_INT128{ 1 }, value<double>{ 1.5 });
+
+		check_equal(value<bool>{ true }, TOML_INT128{ 1 });
+		check_less(value<bool>{ true }, two_to_the_64);
+	}
+#endif
+
+#ifdef TOML_FLOAT128
+	SECTION("128-bit floats")
+	{
+		check_less(value<int64_t>{ 0 }, TOML_FLOAT128{ 0.5 });
+		check_less(value<double>{ 1.0 }, TOML_FLOAT128{ 1 } + TOML_FLOAT128{ 1e-30 });
+		check_equal(value<double>{ 0.1 }, TOML_FLOAT128{ 0.1 });
+		check_less(value<bool>{ true }, TOML_FLOAT128{ 1.5 });
+	}
+#endif
+
+#if TOML_ENABLE_FLOAT16
+	SECTION("16-bit floats")
+	{
+		check_less(value<int64_t>{ 1 }, static_cast<_Float16>(1.5f));
+		check_equal(value<int64_t>{ 1 }, static_cast<_Float16>(1.0f));
+		check_equal(value<double>{ 1.5 }, static_cast<_Float16>(1.5f));
+		check_less(static_cast<_Float16>(0.5f), value<bool>{ true });
+	}
+#endif
 }
+
+#ifdef TOML_INT128
+TEST_CASE("nodes - value() converts floating-point values up to the range of 128-bit integers")
+{
+	const auto as_signed = [](double d)
+	{
+		const value<double> val{ d };
+		const node& n = val;
+		return n.value<TOML_INT128>();
+	};
+	const auto as_unsigned = [](double d)
+	{
+		const value<double> val{ d };
+		const node& n = val;
+		return n.value<TOML_UINT128>();
+	};
+	static constexpr double two_to_the_127 = 170141183460469231731687303715884105728.0;
+
+	CHECK((as_signed(9223372036854775808.0) == TOML_INT128{ 1 } << 63));
+	CHECK((as_signed(1e19) == TOML_INT128{ 1000000000 } * 10000000000));
+	CHECK((as_signed(-1e19) == TOML_INT128{ 1000000000 } * -10000000000));
+	CHECK((as_signed(-two_to_the_127) == TOML_INT128{ -1 } * (TOML_INT128{ 1 } << 126) * 2));
+	CHECK(!as_signed(two_to_the_127));
+	CHECK(!as_signed(-1e300));
+	CHECK(!as_signed(0.5));
+
+	CHECK((as_unsigned(1e19) == TOML_UINT128{ 10000000000000000000u }));
+	CHECK((as_unsigned(two_to_the_127) == TOML_UINT128{ 1u } << 127));
+	CHECK(!as_unsigned(two_to_the_127 * 2.0));
+	CHECK(!as_unsigned(-1.0));
+
+	for (const auto d : { std::numeric_limits<double>::infinity(),
+						  -std::numeric_limits<double>::infinity(),
+						  std::numeric_limits<double>::quiet_NaN() })
+	{
+		CHECK(!as_signed(d));
+		CHECK(!as_unsigned(d));
+	}
+}
+#endif
 
 TEST_CASE("nodes - value() int/float/bool conversions")
 {
@@ -848,6 +969,39 @@ TEST_CASE("nodes - value() and value_or() with scoped enums")
 
 	CHECK(negative_node.value<i8>() == i8{ -1 });
 	CHECK(!small_node.value<i8>());
+}
+
+TEST_CASE("nodes - value() and value_or() with enums over the native types")
+{
+	enum class integer : int64_t
+	{
+		zero,
+		one,
+		two
+	};
+	enum class boolean : bool
+	{
+		no,
+		yes
+	};
+
+	const table tbl{ { "integer", 2 }, { "boolean", true }, { "string", "x" } };
+
+	static_assert(std::is_same_v<decltype(tbl["integer"].value_or(integer::zero)), integer>);
+	CHECK(tbl["integer"].value_or(integer::zero) == integer::two);
+	CHECK(tbl["boolean"].value_or(integer::zero) == integer::one);
+	CHECK(tbl["string"].value_or(integer::one) == integer::one);
+	CHECK(tbl["missing"].value_or(integer::one) == integer::one);
+
+	static_assert(std::is_same_v<decltype(tbl["boolean"].value_or(boolean::no)), boolean>);
+	CHECK(tbl["boolean"].value_or(boolean::no) == boolean::yes);
+	CHECK(tbl["integer"].value_or(boolean::no) == boolean::yes);
+	CHECK(tbl["string"].value_or(boolean::yes) == boolean::yes);
+
+	CHECK(tbl["integer"].value<integer>() == integer::two);
+	CHECK(tbl["boolean"].value<boolean>() == boolean::yes);
+	CHECK(tbl["integer"].value<boolean>() == boolean::yes);
+	CHECK(!tbl["string"].value<boolean>());
 }
 
 namespace string_like_types

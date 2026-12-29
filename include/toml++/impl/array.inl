@@ -89,13 +89,8 @@ TOML_NAMESPACE_START
 		if (&rhs == this)
 			return *this;
 
-		vector_type copy;
-		copy.reserve(rhs.elems_.size());
-		for (const auto& elem : rhs)
-			copy.emplace_back(impl::make_node(elem));
-		node::operator=(rhs);
-		elems_.swap(copy);
-		return *this;
+		// array{ rhs } would be an array containing rhs
+		return *this = array(rhs);
 	}
 
 	// NOLINTBEGIN(bugprone-use-after-move)
@@ -173,7 +168,8 @@ TOML_NAMESPACE_START
 	{
 		node* nonmatch	  = {};
 		const auto result = const_cast<array&>(*this).is_homogeneous(ntype, nonmatch);
-		first_nonmatch	  = nonmatch;
+		if (!result)
+			first_nonmatch = nonmatch;
 		return result;
 	}
 
@@ -327,9 +323,7 @@ TOML_NAMESPACE_START
 			return false;
 		for (size_t i = 0, e = lhs.elems_.size(); i < e; i++)
 		{
-			const node& lhs_elem = *lhs.elems_[i];
-			const node& rhs_elem = *rhs.elems_[i];
-			if (lhs_elem.type() != rhs_elem.type() || !lhs_elem.visit(impl::equal_to_same_type{ &rhs_elem }))
+			if (!impl::node_deep_equality(lhs.elems_[i].get(), rhs.elems_[i].get()))
 				return false;
 		}
 		return true;

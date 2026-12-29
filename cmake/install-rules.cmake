@@ -36,22 +36,30 @@ if(tomlplusplus_BUILD_LIB)
   if(BUILD_SHARED_LIBS)
     string(APPEND tomlplusplus_pc_cflags " -DTOML_SHARED_LIB=1")
   endif()
-  write_basic_package_version_file(
-      tomlplusplusConfigVersion.cmake
-      COMPATIBILITY SameMajorVersion
-  )
+  if(NOT tomlplusplus_EXCEPTIONS)
+    string(APPEND tomlplusplus_pc_cflags " -DTOML_EXCEPTIONS=0")
+  endif()
 else()
   set(tomlplusplus_pc_install_dir "${CMAKE_INSTALL_DATADIR}/pkgconfig")
   set(tomlplusplus_pc_description "Header-only TOML config file parser and serializer for C++")
-  write_basic_package_version_file(
-      tomlplusplusConfigVersion.cmake
-      COMPATIBILITY SameMajorVersion
-      ARCH_INDEPENDENT
-  )
 endif()
 if(tomlplusplus_UNRELEASED_FEATURES)
   string(APPEND tomlplusplus_pc_cflags " -DTOML_ENABLE_UNRELEASED_FEATURES=1")
 endif()
+
+set(tomlplusplus_version_file_args "")
+set(tomlplusplus_export_args "")
+if(TOMLPLUSPLUS_BUILD_MODULES AND CMAKE_VERSION VERSION_GREATER_EQUAL 3.28)
+  set(tomlplusplus_export_args CXX_MODULES_DIRECTORY modules)
+elseif(NOT tomlplusplus_BUILD_LIB)
+  set(tomlplusplus_version_file_args ARCH_INDEPENDENT)
+endif()
+
+write_basic_package_version_file(
+    tomlplusplusConfigVersion.cmake
+    COMPATIBILITY SameMajorVersion
+    ${tomlplusplus_version_file_args}
+)
 
 set(
     tomlplusplus_INSTALL_CMAKEDIR "${CMAKE_INSTALL_LIBDIR}/cmake/tomlplusplus"
@@ -67,11 +75,6 @@ install(
     DESTINATION "${tomlplusplus_INSTALL_CMAKEDIR}"
     COMPONENT tomlplusplus_Development
 )
-
-set(tomlplusplus_export_args "")
-if(TOMLPLUSPLUS_BUILD_MODULES AND CMAKE_VERSION VERSION_GREATER_EQUAL 3.28)
-  set(tomlplusplus_export_args CXX_MODULES_DIRECTORY modules)
-endif()
 
 install(
     EXPORT tomlplusplusTargets

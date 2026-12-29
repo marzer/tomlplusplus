@@ -48,31 +48,26 @@ TOML_ANON_NAMESPACE_START
 		}
 	}
 
-	// writes the digits so that they stop at end, and returns where they start
-	TOML_NODISCARD
-	TOML_ATTR(nonnull)
+	// passes the digits to put, last to first
+	template <typename Func>
 	TOML_INTERNAL_LINKAGE
-	char* write_digits(char* end, unsigned long long magnitude, unsigned digit_bits) noexcept
+	void for_each_digit(unsigned long long magnitude, unsigned digit_bits, Func&& put) noexcept
 	{
 		if (digit_bits)
 		{
 			const auto mask = (1ull << digit_bits) - 1u;
 			do
 			{
-				*--end = "0123456789ABCDEF"[magnitude & mask];
+				put("0123456789ABCDEF"[magnitude & mask]);
 				magnitude >>= digit_bits;
 			}
 			while (magnitude);
-			return end;
+			return;
 		}
 
-		do
-		{
-			*--end = static_cast<char>('0' + (magnitude % 10u));
-			magnitude /= 10u;
-		}
-		while (magnitude);
-		return end;
+		for (; magnitude >= 10u; magnitude /= 10u)
+			put(static_cast<char>('0' + (magnitude % 10u)));
+		put(static_cast<char>('0' + magnitude));
 	}
 
 	template <typename T>
@@ -85,8 +80,11 @@ TOML_ANON_NAMESPACE_START
 
 		static constexpr size_t max_padding = 16;
 		char buf[max_padding + (sizeof(T) * CHAR_BIT)];
-		char* const last   = buf + sizeof(buf);
-		char* const digits = write_digits(last, magnitude, val > T{} ? bits_per_digit(format) : 0u);
+		char* const last = buf + sizeof(buf);
+		char* digits	 = last;
+		for_each_digit(magnitude,
+					   val > T{} ? bits_per_digit(format) : 0u,
+					   [&](char digit) noexcept { *--digits = digit; });
 
 		const auto len = static_cast<size_t>(last - digits);
 		size_t padding = min_digits > len ? min_digits - len : 0u;
@@ -218,19 +216,34 @@ TOML_ANON_NAMESPACE_START
 		return result;
 	}
 
-	// with denormals-are-zero set, every subnormal compares equal to zero
 	template <typename T>
 	TOML_INTERNAL_LINKAGE
-	bool same_bits(T a, T b) noexcept
+	auto float_bits(T val) noexcept
 	{
 		using bits_type = std::conditional_t<sizeof(T) == sizeof(uint32_t), uint32_t, uint64_t>;
 		static_assert(sizeof(T) == sizeof(bits_type));
 
-		bits_type a_bits = {};
-		bits_type b_bits = {};
-		std::memcpy(&a_bits, &a, sizeof(T));
-		std::memcpy(&b_bits, &b, sizeof(T));
-		return a_bits == b_bits;
+		bits_type bits = {};
+		std::memcpy(&bits, &val, sizeof(T));
+		return bits;
+	}
+
+	// signbit() gets broken by g++ -ffast-math
+	template <typename T>
+	TOML_INTERNAL_LINKAGE
+	bool is_negative(T val) noexcept
+	{
+		return (float_bits(val) >> ((sizeof(T) * CHAR_BIT) - 1u)) != 0u;
+	}
+
+	// val is positive. with denormals-are-zero set, a subnormal compares equal to zero, and clang turns
+	// a test for all bits zero into that comparison
+	template <typename T>
+	TOML_INTERNAL_LINKAGE
+	bool is_subnormal(T val) noexcept
+	{
+		const auto bits = float_bits(val);
+		return bits && bits < float_bits((std::numeric_limits<T>::min)());
 	}
 
 #if TOML_FLOAT_CHARCONV
@@ -300,7 +313,7 @@ TOML_ANON_NAMESPACE_START
 				return result;
 
 			const auto back = read_back<T>(result);
-			if (same_bits(back, val))
+			if (float_bits(back) == float_bits(val))
 				return result;
 
 			// the gap below a power of two is half the one above it, so past digits10 the nearest candidate can
@@ -317,7 +330,7 @@ TOML_ANON_NAMESPACE_START
 					result.digits[0] = '1';
 					result.exponent++;
 				}
-				if (same_bits(read_back<T>(result), val))
+				if (float_bits(read_back<T>(result)) == float_bits(val))
 					return result;
 			}
 		}
@@ -338,6 +351,62 @@ TOML_ANON_NAMESPACE_START
 	// the significant digits of %g, which relaxed precision follows
 	TOML_INTERNAL_LINKAGE
 	constexpr int relaxed_digits = 6;
+
+	TOML_INTERNAL_LINKAGE
+	constexpr uint64_t short_decimal_scale = 100000000; // eight decimals
+
+	// the value times short_decimal_scale, if its shortest text has at most eight decimals. zero for any other value,
+	// and for some small ones that do
+	TOML_CONST_GETTER
+	TOML_INTERNAL_LINKAGE
+	uint64_t short_decimal(double val) noexcept
+	{
+		static constexpr int mantissa_bits	 = 52;
+		static constexpr int exponent_bias	 = 1023;
+		static constexpr uint64_t hidden_bit = uint64_t{ 1 } << mantissa_bits;
+
+		// below 1e7 this grid has 15 digits, so only one text on it can read back as the value
+		static constexpr double min = 0.00390625; // 2^-8, so that shift is at most 60
+		if (!(val >= min && val < 1e7))
+			return {};
+
+		// val is mantissa / 2^shift
+		const auto bits		= float_bits(val);
+		const auto mantissa = (bits & (hidden_bit - 1u)) | hidden_bit;
+		const auto shift	= mantissa_bits + exponent_bias - static_cast<int>(bits >> mantissa_bits);
+
+		// in integers, because floating-point arithmetic depends on the rounding mode and sets exception flags.
+		// the product of mantissa and the scale is high * 2^low_bits + low
+		static constexpr int low_bits	   = 26;
+		static constexpr uint64_t low_mask = (uint64_t{ 1 } << low_bits) - 1u;
+		const auto low_product			   = (mantissa & low_mask) * short_decimal_scale;
+		const auto high					   = ((mantissa >> low_bits) * short_decimal_scale) + (low_product >> low_bits);
+		const auto low					   = low_product & low_mask;
+
+		const auto high_shift = shift - low_bits;
+		const auto digits	  = high >> high_shift;
+		const auto remainder  = ((high - (digits << high_shift)) << low_bits) + low;
+
+		// a text reads back if it is nearer than half the gap between values. the gap is smaller below a power of two,
+		// but the powers of two in this range have no remainder
+		static constexpr auto half_gap = short_decimal_scale / 2u;
+		if (remainder < half_gap)
+			return digits;
+		return (uint64_t{ 1 } << shift) - remainder < half_gap ? digits + 1u : 0u;
+	}
+
+	TOML_INTERNAL_LINKAGE
+	char* write_short_decimal(char* out, uint64_t digits) noexcept
+	{
+		out	   = write_decimal(out, static_cast<uint_least32_t>(digits / short_decimal_scale), 1u);
+		*out++ = '.';
+
+		auto fraction	= static_cast<uint_least32_t>(digits % short_decimal_scale);
+		size_t decimals = 8u;
+		for (; decimals > 1u && fraction % 10u == 0u; fraction /= 10u)
+			decimals--;
+		return write_decimal(out, fraction, decimals);
+	}
 
 #if TOML_FLOAT_CHARCONV
 
@@ -417,39 +486,11 @@ TOML_ANON_NAMESPACE_START
 		return out + (val.count - whole);
 	}
 
-	// python's repr() layout, or %g's when relaxed
-	template <typename T, size_t N>
+	// val is positive and not zero
+	template <typename T>
 	TOML_INTERNAL_LINKAGE
-	char* write_float(char (&buf)[N], T val, bool relaxed_precision, bool point_before_exponent) noexcept
+	char* write_decimal_float(char* out, T val, bool relaxed_precision, bool point_before_exponent) noexcept
 	{
-		static_assert(N >= 32u);
-
-		char* out = buf;
-		if (impl::signbit(val))
-		{
-			*out++ = '-';
-			val	   = -val;
-		}
-		if (same_bits(val, T{}))
-		{
-			*out++ = '0';
-			*out++ = '.';
-			*out++ = '0';
-			return out;
-		}
-
-#if TOML_FLOAT_CHARCONV
-		// fixed form keeps integer digits the shortest text drops once the gap between values passes 2,
-		// which happens below 1e16 for floats
-		if constexpr (std::is_same_v<T, double>)
-		{
-			if (!relaxed_precision)
-				return write_shortest_double(out, buf + N, val, point_before_exponent);
-		}
-#else
-		[[maybe_unused]] const impl::default_fenv fenv;
-#endif
-
 		auto decimal = shortest_digits(val);
 		if (relaxed_precision && decimal.count > static_cast<size_t>(relaxed_digits))
 			decimal = rounded_digits(val, relaxed_digits - 1);
@@ -461,6 +502,55 @@ TOML_ANON_NAMESPACE_START
 			return write_scientific(out, decimal, point_before_exponent);
 
 		return write_fixed(out, decimal);
+	}
+
+	// python's repr() layout, or %g's when relaxed
+	template <typename T, size_t N>
+	TOML_INTERNAL_LINKAGE
+	char* write_float(char (&buf)[N], T val, bool relaxed_precision, bool point_before_exponent) noexcept
+	{
+		static_assert(N >= 32u);
+
+		char* out = buf;
+		if (is_negative(val))
+		{
+			*out++ = '-';
+			val	   = -val;
+		}
+
+		if constexpr (std::is_same_v<T, double>)
+		{
+			const auto digits = relaxed_precision ? 0u : short_decimal(val);
+			if (digits)
+				return write_short_decimal(out, digits);
+		}
+
+#if TOML_FLOAT_CHARCONV
+		// libstdc++'s to_chars writes a subnormal as zero when denormals-are-zero is set
+		if (val >= (std::numeric_limits<T>::min)())
+		{
+			// fixed form keeps integer digits the shortest text drops once the gap between values passes 2,
+			// which happens below 1e16 for floats
+			if constexpr (std::is_same_v<T, double>)
+			{
+				if (!relaxed_precision)
+					return write_shortest_double(out, buf + N, val, point_before_exponent);
+			}
+			return write_decimal_float(out, val, relaxed_precision, point_before_exponent);
+		}
+#endif
+
+		const bool zero = val < (std::numeric_limits<T>::min)() && !is_subnormal(val);
+		if (zero)
+		{
+			*out++ = '0';
+			*out++ = '.';
+			*out++ = '0';
+			return out;
+		}
+
+		[[maybe_unused]] const impl::default_fenv fenv;
+		return write_decimal_float(out, val, relaxed_precision, point_before_exponent);
 	}
 
 	template <typename T>

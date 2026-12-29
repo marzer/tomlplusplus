@@ -13,38 +13,21 @@ endif()
 
 set(fuzzers)
 
-add_executable(toml_fuzzer toml_fuzzer.cpp)
-target_compile_definitions(toml_fuzzer PRIVATE NDEBUG) # Do not want assertions
-list(APPEND fuzzers toml_fuzzer)
-
-add_executable(toml_float_fuzzer toml_float_fuzzer.cpp)
-target_compile_definitions(toml_float_fuzzer PRIVATE NDEBUG)
-list(APPEND fuzzers toml_float_fuzzer)
-
-add_executable(toml_at_path_fuzzer toml_at_path_fuzzer.cpp)
-target_compile_definitions(toml_at_path_fuzzer PRIVATE NDEBUG) # Do not want assertions
-list(APPEND fuzzers toml_at_path_fuzzer)
-
-add_executable(toml_parse_sources_fuzzer toml_parse_sources_fuzzer.cpp)
-target_compile_definitions(toml_parse_sources_fuzzer PRIVATE NDEBUG) # Do not want assertions
-list(APPEND fuzzers toml_parse_sources_fuzzer)
-
-add_executable(toml_node_api_fuzzer toml_node_api_fuzzer.cpp)
-target_compile_definitions(toml_node_api_fuzzer PRIVATE NDEBUG) # Do not want assertions
-list(APPEND fuzzers toml_node_api_fuzzer)
+foreach(name IN ITEMS toml toml_float toml_at_path toml_parse_sources toml_node_api)
+    add_executable(${name}_fuzzer ${name}_fuzzer.cpp)
+    target_compile_definitions(${name}_fuzzer PRIVATE NDEBUG) # Do not want assertions
+    list(APPEND fuzzers ${name}_fuzzer)
+endforeach()
 
 # a compiled toml++ has its own exception and feature settings
 get_target_property(tomlplusplus_type tomlplusplus::tomlplusplus TYPE)
 if(tomlplusplus_type STREQUAL "INTERFACE_LIBRARY")
-    add_executable(toml_no_exceptions_fuzzer toml_fuzzer.cpp)
-    target_compile_options(toml_no_exceptions_fuzzer PRIVATE -fno-exceptions -UNDEBUG)
-    target_compile_definitions(toml_no_exceptions_fuzzer PRIVATE TOML_ENABLE_UNRELEASED_FEATURES=1)
-    list(APPEND fuzzers toml_no_exceptions_fuzzer)
-
-    add_executable(toml_parse_sources_no_exceptions_fuzzer toml_parse_sources_fuzzer.cpp)
-    target_compile_options(toml_parse_sources_no_exceptions_fuzzer PRIVATE -fno-exceptions -UNDEBUG)
-    target_compile_definitions(toml_parse_sources_no_exceptions_fuzzer PRIVATE TOML_ENABLE_UNRELEASED_FEATURES=1)
-    list(APPEND fuzzers toml_parse_sources_no_exceptions_fuzzer)
+    foreach(name IN ITEMS toml toml_parse_sources)
+        add_executable(${name}_no_exceptions_fuzzer ${name}_fuzzer.cpp)
+        target_compile_options(${name}_no_exceptions_fuzzer PRIVATE -fno-exceptions -UNDEBUG)
+        target_compile_definitions(${name}_no_exceptions_fuzzer PRIVATE TOML_ENABLE_UNRELEASED_FEATURES=1)
+        list(APPEND fuzzers ${name}_no_exceptions_fuzzer)
+    endforeach()
 endif()
 
 foreach(fuzzer IN LISTS fuzzers)

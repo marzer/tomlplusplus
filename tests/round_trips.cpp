@@ -20,25 +20,6 @@ namespace
 		return std::move(ss).str();
 	}
 
-	std::optional<table> parse_quietly(std::string_view str)
-	{
-#if TOML_EXCEPTIONS
-		try
-		{
-			return toml::parse(str);
-		}
-		catch (const parse_error&)
-		{
-			return {};
-		}
-#else
-		auto result = toml::parse(str);
-		if (!result)
-			return {};
-		return std::move(result).table();
-#endif
-	}
-
 	std::string escaped(std::string_view str)
 	{
 		std::string out;
@@ -89,23 +70,6 @@ namespace
 			out += static_cast<char>(0x80u | (cp & 0x3Fu));
 		}
 		return out;
-	}
-
-	std::vector<std::string> all_strings(std::string_view alphabet, size_t max_length)
-	{
-		std::vector<std::string> strings{ std::string{} };
-		std::vector<std::string> frontier{ std::string{} };
-		for (size_t len = 1; len <= max_length; len++)
-		{
-			std::vector<std::string> next;
-			next.reserve(frontier.size() * alphabet.size());
-			for (const auto& prefix : frontier)
-				for (const auto c : alphabet)
-					next.push_back(prefix + c);
-			strings.insert(strings.end(), next.begin(), next.end());
-			frontier = std::move(next);
-		}
-		return strings;
 	}
 
 	std::vector<std::string> all_strings(const std::vector<std::string_view>& alphabet, size_t max_length)
@@ -188,7 +152,7 @@ TEST_CASE("round trips - strings")
 
 	SECTION("every ascii string up to four characters with every combination of string flags")
 	{
-		const auto strings = all_strings("a'\"\n\\\t "sv, 4u);
+		const auto strings = all_strings({ "a"sv, "'"sv, "\""sv, "\n"sv, "\\"sv, "\t"sv, " "sv }, 4u);
 		for (const auto flags : ascii_string_flag_combinations())
 			check_values_round_trip(strings, flags, equal);
 	}

@@ -4,41 +4,7 @@
 // SPDX-License-Identifier: MIT
 
 #include "tests.hpp"
-
-namespace
-{
-	template <typename T>
-	T sample_value()
-	{
-		if constexpr (std::is_same_v<T, std::string>)
-			return "kek";
-		else if constexpr (std::is_same_v<T, int64_t>)
-			return 42;
-		else if constexpr (std::is_same_v<T, double>)
-			return 4.5;
-		else if constexpr (std::is_same_v<T, bool>)
-			return true;
-		else if constexpr (std::is_same_v<T, toml::date>)
-			return toml::date{ 2024, 2, 29 };
-		else if constexpr (std::is_same_v<T, toml::time>)
-			return toml::time{ 13, 37, 42 };
-		else
-			return toml::date_time{ toml::date{ 2024, 2, 29 }, toml::time{ 13, 37, 42 }, toml::time_offset{ 2, 0 } };
-	}
-
-	array one_of_each_node_type()
-	{
-		return array{ table{ { "a", 1 } },
-					  array{ 1, 2 },
-					  sample_value<std::string>(),
-					  sample_value<int64_t>(),
-					  sample_value<double>(),
-					  sample_value<bool>(),
-					  sample_value<toml::date>(),
-					  sample_value<toml::time>(),
-					  sample_value<toml::date_time>() };
-	}
-}
+#include "container_tests.hpp"
 
 TEST_CASE("arrays - moving")
 {
@@ -481,104 +447,25 @@ TEST_CASE("arrays - equality")
 
 TEST_CASE("arrays - is_homogeneous")
 {
-	const auto samples					   = one_of_each_node_type();
-	static constexpr node_type all_types[] = { node_type::none,		node_type::table,	node_type::array,
-											   node_type::string,	node_type::integer, node_type::floating_point,
-											   node_type::boolean,	node_type::date,	node_type::time,
-											   node_type::date_time };
-
 	SECTION("empty arrays are never homogeneous")
 	{
 		array arr;
-		const array& carr = arr;
-		CHECK(!carr.is_homogeneous());
-		CHECK(!carr.is_homogeneous<int64_t>());
-		CHECK(!carr.is_array_of_tables());
-		for (const auto type : all_types)
-		{
-			INFO("type: " << type);
-			CHECK(!carr.is_homogeneous(type));
-
-			node* nonmatch = &arr;
-			CHECK(!arr.is_homogeneous(type, nonmatch));
-			CHECK(nonmatch == nullptr);
-
-			const node* cnonmatch = &arr;
-			CHECK(!carr.is_homogeneous(type, cnonmatch));
-			CHECK(cnonmatch == nullptr);
-		}
+		check_is_homogeneous(arr);
+		CHECK(!std::as_const(arr).is_homogeneous<int64_t>());
+		CHECK(!arr.is_array_of_tables());
 	}
 
-	SECTION("elements of one type")
+	SECTION("elements of every pair of types")
 	{
-		for (const auto& sample : samples)
-		{
-			INFO("elements of type " << sample.type());
-			array arr{ sample, sample };
-			const array& carr = arr;
-			CHECK(carr.is_homogeneous());
-			CHECK(carr.is_homogeneous(node_type::none));
-			CHECK(carr.is_homogeneous(sample.type()));
-			CHECK(carr.is_array_of_tables() == (sample.type() == node_type::table));
-
-			node* nonmatch = {};
-			CHECK(arr.is_homogeneous(node_type::none, nonmatch));
-			CHECK(arr.is_homogeneous(sample.type(), nonmatch));
-
-			const node* cnonmatch = {};
-			CHECK(carr.is_homogeneous(node_type::none, cnonmatch));
-			CHECK(carr.is_homogeneous(sample.type(), cnonmatch));
-
-			for (const auto type : all_types)
-			{
-				if (type == node_type::none || type == sample.type())
-					continue;
-
-				INFO("checked against " << type);
-				CHECK(!carr.is_homogeneous(type));
-
-				nonmatch = {};
-				CHECK(!arr.is_homogeneous(type, nonmatch));
-				CHECK(nonmatch == &arr[0]);
-
-				cnonmatch = {};
-				CHECK(!carr.is_homogeneous(type, cnonmatch));
-				CHECK(cnonmatch == &arr[0]);
-			}
-		}
-	}
-
-	SECTION("elements of mixed types")
-	{
+		const auto samples = one_of_each_node_type();
 		for (const auto& first : samples)
 		{
 			for (const auto& second : samples)
 			{
-				if (first.type() == second.type())
-					continue;
-
 				INFO("elements of types " << first.type() << " and " << second.type());
 				array arr{ first, second };
-				const array& carr = arr;
-				CHECK(!carr.is_homogeneous());
-				CHECK(!carr.is_array_of_tables());
-
-				for (const auto type : all_types)
-				{
-					INFO("checked against " << type);
-					const node* expected_nonmatch =
-						(type == node_type::none || type == first.type()) ? &arr[1] : &arr[0];
-
-					CHECK(!carr.is_homogeneous(type));
-
-					node* nonmatch{};
-					CHECK(!arr.is_homogeneous(type, nonmatch));
-					CHECK(nonmatch == expected_nonmatch);
-
-					const node* cnonmatch{};
-					CHECK(!carr.is_homogeneous(type, cnonmatch));
-					CHECK(cnonmatch == expected_nonmatch);
-				}
+				check_is_homogeneous(arr, &arr[0], &arr[1]);
+				CHECK(arr.is_array_of_tables() == (first.is_table() && second.is_table()));
 			}
 		}
 	}
@@ -1078,6 +965,19 @@ TEST_CASE("arrays - insert")
 		CHECK(arr == array{ 1, 10, 20, 3 });
 	}
 
+	SECTION("an iterator that makes each element is dereferenced once per element")
+	{
+		int dereferences	 = {};
+		const auto make_elem = [&](int i)
+		{
+			dereferences++;
+			return array{ i };
+		};
+		arr.insert(arr.cend(), generating_iterator{ make_elem, 0 }, generating_iterator{ make_elem, 3 });
+		CHECK(dereferences == 3);
+		CHECK(arr == array{ 1, 3, array{ 0 }, array{ 1 }, array{ 2 } });
+	}
+
 	SECTION("a range from another array")
 	{
 		const array src{ "a", table{ { "b", 2 } } };
@@ -1370,6 +1270,52 @@ TEST_CASE("arrays - an inserter can be inserted more than once")
 		arr.push_back(node_ins);
 		arr.insert(arr.cend(), size_t{ 2 }, inserter{ src["a"] });
 		CHECK(arr == array{ one_two, one_two, one_two });
+	}
+}
+
+TEST_CASE("arrays - emplacing an inserter emplaces its value")
+{
+	const array one_two{ 1, 2 };
+	array arr;
+
+	SECTION("emplace_back")
+	{
+		auto& elem = arr.emplace_back(inserter{ array{ 1, 2 } });
+		static_assert(std::is_same_v<decltype(elem), array&>);
+		CHECK(&elem == arr.get(0));
+
+		arr.emplace_back(inserter{ table{ { "a", 1 } } });
+		arr.emplace_back(inserter{ 42 });
+		arr.emplace_back(inserter{ "abc" });
+		CHECK(arr == array{ one_two, table{ { "a", 1 } }, 42, "abc" });
+	}
+
+	SECTION("emplace")
+	{
+		arr.emplace(arr.cbegin(), inserter{ array{ 1, 2 } });
+		arr.emplace(arr.cbegin(), inserter{ 42 });
+		CHECK(arr == array{ 42, one_two });
+	}
+
+	SECTION("an lvalue inserter copies its value")
+	{
+		array source{ 1, 2 };
+		inserter ins{ std::move(source) };
+
+		arr.emplace_back(ins);
+		arr.emplace(arr.cend(), std::as_const(ins));
+		CHECK(arr == array{ one_two, one_two });
+		CHECK(source == one_two);
+
+		arr.emplace_back(std::move(ins));
+		CHECK(arr == array{ one_two, one_two, one_two });
+		CHECK(source.empty());
+	}
+
+	SECTION("an explicit type is constructed from the inserter")
+	{
+		auto& elem = arr.emplace_back<array>(inserter{ array{ 1, 2 } });
+		CHECK(elem == array{ inserter{ one_two } });
 	}
 }
 

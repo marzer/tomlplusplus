@@ -115,8 +115,18 @@
 	display: block;
 }
 
+.benchmarks-table {
+	margin-bottom: 0.5rem;
+	border: 1px solid var(--line-color);
+	border-radius: var(--border-radius);
+}
+
+/* the theme makes tables a block, and then their rows don't fill the width */
 #benchmarks table {
+	display: table;
 	width: 100%;
+	margin: 0;
+	border: none;
 	font-size: 0.85em;
 	font-variant-numeric: tabular-nums;
 }
@@ -128,6 +138,7 @@
 
 #benchmarks th:first-child {
 	text-align: left;
+	white-space: nowrap;
 }
 
 @media (max-width: 575px) {

@@ -133,6 +133,28 @@ TEST_CASE("unicode - classifying every code point")
 						   [&](uint32_t cp) { return k[cp] != 0u; });
 }
 
+TEST_CASE("unicode - a non-ASCII character is found at any position in a string")
+{
+	for (size_t before = 0; before <= 40u; before++)
+	{
+		for (size_t after = 0; after <= 20u; after++)
+		{
+			CAPTURE(before, after);
+			const std::string head(before, 'x');
+			const std::string tail(after, 'y');
+
+			std::ostringstream printed;
+			printed << toml::table{ { "a", head + "\xC2\x85" + tail } };
+			CHECK(printed.str() == "a = \"" + head + "\\u0085" + tail + "\"");
+
+			const auto position = "1:" + std::to_string(before + 6u);
+			parsing_should_fail(FILE_LINE_ARGS,
+								"a = '" + head + "\x80" + tail + "'",
+								position + ": Encountered invalid UTF-8 sequence");
+		}
+	}
+}
+
 TEST_CASE("unicode - is_control_character() gives one answer for a byte, whatever the signedness of char")
 {
 	for (unsigned byte = 0; byte < 256u; byte++)

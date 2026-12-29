@@ -417,11 +417,11 @@ TEST_CASE("path - manipulating")
 		toml::path p4("start.mid[1][2].end");
 		p4.assign(L"test.key[1]");
 		CHECK(p4.str() == "test.key[1]");
-		p4.assign("");
+		p4.assign(L"");
 		CHECK(p4.str() == "");
 
 		toml::path p5("a.test.path[1]");
-		p5.assign("invalid[abc]");
+		p5.assign(L"invalid[abc]");
 		CHECK(!p5);
 		CHECK(p5.str() == "");
 
@@ -512,6 +512,8 @@ TEST_CASE("path - misc")
 #if TOML_ENABLE_WINDOWS_COMPAT
 
 	CHECK(static_cast<std::wstring>(toml::path("a.b[1]")) == L"a.b[1]");
+	CHECK(toml::path("a.b[1]").wide_str() == L"a.b[1]");
+	CHECK(toml::path{}.wide_str().empty());
 
 #endif
 }
@@ -881,81 +883,6 @@ TEST_CASE("path - accessing")
 
 	*/
 
-	SECTION("table")
-	{
-		// this section uses the free function version of at_path
-
-		CHECK(tbl[""]);
-		CHECK(tbl[""] == at_path(tbl, toml::path("")));
-
-		CHECK(tbl["a"]);
-		CHECK(tbl["a"] == at_path(tbl, toml::path("a")));
-		CHECK(tbl["a"] != at_path(tbl, toml::path(".a"))); // equivalent to ""."a"
-		CHECK(!at_path(tbl, toml::path(".a")));
-
-		CHECK(tbl["b"]);
-		CHECK(tbl["b"] == at_path(tbl, toml::path("b")));
-
-		CHECK(tbl["b"][0]);
-		CHECK(tbl["b"][0] == at_path(tbl, toml::path("b[0]")));
-		CHECK(tbl["b"][0] == at_path(tbl, toml::path("b[0]     ")));
-		CHECK(tbl["b"][0] == at_path(tbl, toml::path("b[ 0\t]"))); // whitespace is allowed inside array indexer
-
-		CHECK(tbl["b"][1]);
-		CHECK(tbl["b"][1] != tbl["b"][0]);
-		CHECK(tbl["b"][1] == at_path(tbl, toml::path("b[1]")));
-
-		CHECK(tbl["b"][1][0]);
-		CHECK(tbl["b"][1][0] == at_path(tbl, toml::path("b[1][0]")));
-		CHECK(tbl["b"][1][0] == at_path(tbl, toml::path("b[1]    \t   [0]"))); // whitespace is allowed after array
-																			   // indexers
-
-		CHECK(tbl["b"][2]["c"]);
-		CHECK(tbl["b"][2]["c"] == at_path(tbl, toml::path("b[2].c")));
-		CHECK(tbl["b"][2]["c"] == at_path(tbl, toml::path("b[2]   \t.c"))); // whitespace is allowed after array
-																			// indexers
-
-		CHECK(tbl["d"]);
-		CHECK(tbl["d"] == at_path(tbl, toml::path("d")));
-
-		CHECK(tbl["d"]["e"]);
-		CHECK(tbl["d"]["e"] == at_path(tbl, toml::path("d.e")));
-		CHECK(tbl["d"]["e"] != at_path(tbl, toml::path("d. e"))); // equivalent to "d"." e"
-		CHECK(!at_path(tbl, toml::path("d. e")));
-
-		CHECK(tbl["d"][""]);
-		CHECK(tbl["d"][""] == at_path(tbl, toml::path("d.")));
-
-		CHECK(!at_path(tbl, toml::path("has.missing.component")));
-	}
-
-	SECTION("array")
-	{
-		// this section uses the node_view member function version of at_path
-
-		auto arr = tbl["b"];
-
-		CHECK(tbl["b"][0]);
-		CHECK(tbl["b"][0] == arr.at_path(toml::path("[0]")));
-		CHECK(tbl["b"][0] == arr.at_path(toml::path("[0]     ")));
-		CHECK(tbl["b"][0] == arr.at_path(toml::path("[ 0\t]"))); // whitespace is allowed inside array indexer
-
-		CHECK(tbl["b"][1]);
-		CHECK(tbl["b"][1].node() != arr[0].node());
-		CHECK(tbl["b"][1] == arr.at_path(toml::path("[1]")));
-
-		CHECK(tbl["b"][1][0]);
-		CHECK(tbl["b"][1][0] == arr.at_path(toml::path("[1][0]")));
-		CHECK(tbl["b"][1][0] == arr.at_path(toml::path("[1]    \t   [0]"))); // whitespace is allowed after array
-																			 // indexers
-
-		CHECK(tbl["b"][2]["c"]);
-		CHECK(tbl["b"][2]["c"] == arr.at_path(toml::path("[2].c")));
-		CHECK(tbl["b"][2]["c"] == arr.at_path(toml::path("[2]   \t.c"))); // whitespace is allowed after array indexers
-
-		CHECK(!arr.at_path(toml::path("[3].missing.component")));
-	}
-
 	SECTION("indexing operator")
 	{
 		// this section uses the operator[] of table and node_view
@@ -1018,14 +945,17 @@ TEST_CASE("path - accessing")
 
 	SECTION("string and path overloads agree on strings that parse as paths")
 	{
+		// this section uses the free function version of at_path
 		const auto str = GENERATE("",
 								  "a",
-								  ".a",
+								  ".a", // equivalent to ""."a"
 								  "b",
 								  "b[0]",
-								  "b[ 0\t]",
+								  "b[0]     ",
+								  "b[ 0\t]", // whitespace is allowed inside array indexer
+								  "b[1]",
 								  "b[1][0]",
-								  "b[1]    \t   [0]",
+								  "b[1]    \t   [0]", // whitespace is allowed after array indexers
 								  "b[1[0",
 								  "b[2].c",
 								  "b[2]   \t.c",
@@ -1036,15 +966,33 @@ TEST_CASE("path - accessing")
 								  "b.c",
 								  "d",
 								  "d.e",
-								  "d. e",
+								  "d. e", // equivalent to "d"." e"
 								  "d.",
 								  "d..",
 								  "a.b",
 								  "a[0]",
 								  "[0]",
-								  "z");
+								  "z",
+								  "has.missing.component");
 		INFO(str);
 		CHECK(at_path(tbl, toml::path{ str }).node() == at_path(tbl, str).node());
+	}
+
+	SECTION("string and path overloads agree on paths from an array")
+	{
+		// this section uses the node_view member function version of at_path
+		const auto str = GENERATE("[0]",
+								  "[0]     ",
+								  "[ 0\t]",
+								  "[1]",
+								  "[1][0]",
+								  "[1]    \t   [0]",
+								  "[2].c",
+								  "[2]   \t.c",
+								  "[3].missing.component");
+		INFO(str);
+		const auto arr = tbl["b"];
+		CHECK(arr.at_path(toml::path{ str }).node() == arr.at_path(str).node());
 	}
 
 	SECTION("mutable views")

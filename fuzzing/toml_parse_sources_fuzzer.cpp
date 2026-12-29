@@ -2,19 +2,23 @@
 //
 // Fuzz harness: toml_parse_sources_fuzzer targets TOML source parsing
 
-#include <cstdio>
+#include <cstddef>
 #include <cstdint>
+#include <cstdio>
 #include <istream>
 #include <ostream>
 #include <sstream>
 #include <stdexcept>
+#include <streambuf>
 #include <string>
 #include <string_view>
 #include <utility>
 
 #include <unistd.h>
 
-#include <toml++/toml.hpp>
+#include "checks.hpp"
+
+using namespace fuzz;
 
 namespace
 {
@@ -101,47 +105,147 @@ namespace
 		}
 	}
 
-#if TOML_EXCEPTIONS
-
-	// exceptions builds: the parse functions return a table and throw on
-	// error (the non-throwing source-path overloads throw too); the
-	// parse_error path is exercised here
-	template <typename ParseCall>
-	void consume_parse(ParseCall&& call, std::ostream& oss)
+	void introspect(const outcome& result, std::ostream& oss)
 	{
-		try
-		{
-			toml::table tbl = call();
-			introspect_table(tbl, oss);
-		}
-		catch (const toml::parse_error& err)
-		{
-			introspect_error(err, oss);
-		}
+		if (result.error)
+			introspect_error(*result.error, oss);
+		else
+			introspect_table(result.table, oss);
 	}
 
-#else // !TOML_EXCEPTIONS
-
-	// non-throwing builds: every parse returns a parse_result; exercise the
-	// full result API (bool/failed/error/table, iteration, move plumbing)
-	void introspect_result(const toml::parse_result& result, std::ostream& oss)
+	bool has_path(const toml::source_region& source, std::string_view path)
 	{
-		if (!result)
+		return source.path ? *source.path == path : path.empty();
+	}
+
+	bool has_path(const toml::node& n, std::string_view path)
+	{
+		if (!has_path(n.source(), path))
+			return false;
+
+		if (const auto* arr = n.as_array())
 		{
-			introspect_error(result.error(), oss);
+			for (const auto& elem : *arr)
+			{
+				if (!has_path(elem, path))
+					return false;
+			}
 		}
-		else
+
+		if (const auto* tbl = n.as_table())
 		{
-			introspect_table(result.table(), oss);
-			for (const auto& [key, node] : result)
+			for (auto&& [key, value] : *tbl)
+			{
+				if (!has_path(key.source(), path) || !has_path(value, path))
+					return false;
+			}
+		}
+
+		return true;
+	}
+
+	struct document
+	{
+		std::string_view text;
+		std::string path;
+		outcome expected;
+	};
+
+	void check_source(std::string_view what,
+					  const document& doc,
+					  const outcome& actual,
+					  std::string_view path,
+					  std::ostream& oss)
+	{
+		introspect(actual, oss);
+		check_same(what, doc.text, doc.expected, actual);
+		if (actual.error ? !has_path(actual.error->source(), path) : !has_path(actual.table, path))
+			fail(what, doc.text, "wrong source path"sv);
+	}
+
+	[[gnu::noinline]] void check_strings(const document& doc, std::ostream& oss)
+	{
+		check_source("a path moved in changes the result"sv,
+					 doc,
+					 parse(doc.text, std::string{ doc.path }),
+					 doc.path,
+					 oss);
+		check_source("a path copied in changes the result"sv, doc, parse(doc.text, doc.path), doc.path, oss);
+	}
+
+#if !TOML_EXCEPTIONS
+
+	[[gnu::noinline]] void check_moved_result(const document& doc, std::ostream& oss)
+	{
+		toml::parse_result result = toml::parse(doc.text, doc.path);
+		toml::parse_result moved{ std::move(result) };
+		result = std::move(moved);
+		if (result)
+		{
+			for (const auto& [key, node] : std::as_const(result))
 			{
 				(void)key;
 				oss << node.source().begin << node.source().end;
 			}
 		}
+		check_source("moving a parse_result changes it"sv,
+					 doc,
+					 outcome_of([&]() { return std::move(result); }),
+					 doc.path,
+					 oss);
 	}
 
 #endif
+
+	[[gnu::noinline]] void check_stream(const document& doc, std::ostream& oss)
+	{
+		failing_streambuf buf{ doc.text, static_cast<std::size_t>(-1) };
+		std::istream stream{ &buf };
+		check_source("string and stream differ"sv, doc, parse(stream, doc.path), doc.path, oss);
+	}
+
+	[[gnu::noinline]] void check_failing_stream(const document& doc, std::ostream& oss)
+	{
+		failing_streambuf buf{ doc.text, doc.text.size() / 2u };
+		std::istream stream{ &buf };
+		buf.attach(stream);
+		const auto result = parse(stream, doc.path);
+		introspect(result, oss);
+#if TOML_EXCEPTIONS
+		if (!result.error)
+			fail("a stream that throws part-way parses"sv, doc.text, {});
+#endif
+		if (result.error ? !has_path(result.error->source(), doc.path) : !has_path(result.table, doc.path))
+			fail("a stream that fails part-way has the wrong source path"sv, doc.text, {});
+	}
+
+	[[gnu::noinline]] void check_missing_file(std::ostream& oss)
+	{
+		const auto result = outcome_of([]() { return toml::parse_file(missing_file_path); });
+		introspect(result, oss);
+		if (!result.error)
+			fail("a missing file parses"sv, missing_file_path, {});
+		if (!has_path(result.error->source(), missing_file_path))
+			fail("a missing file has the wrong source path"sv, missing_file_path, {});
+	}
+
+	bool write_tmp_file(std::string_view text)
+	{
+		auto* const file = std::fopen(tmp_file_path.c_str(), "wb");
+		if (!file)
+			return false;
+		const auto written = text.empty() ? std::size_t{} : std::fwrite(text.data(), 1u, text.size(), file);
+		return std::fclose(file) == 0 && written == text.size();
+	}
+
+	[[gnu::noinline]] void check_file(const document& doc, std::ostream& oss)
+	{
+		const bool written = write_tmp_file(doc.text);
+		const auto result  = outcome_of([]() { return toml::parse_file(tmp_file_path); });
+		std::remove(tmp_file_path.c_str());
+		if (written)
+			check_source("string and file differ"sv, doc, result, tmp_file_path, oss);
+	}
 }
 
 extern "C" int LLVMFuzzerTestOneInput(const std::uint8_t* data, const std::size_t size)
@@ -153,74 +257,21 @@ extern "C" int LLVMFuzzerTestOneInput(const std::uint8_t* data, const std::size_
 	std::ostringstream oss;
 
 	const std::string_view input{ reinterpret_cast<const char*>(data), size };
-	const auto sep = input.find('\0');
-	const std::string path_str{ input.substr(0u, sep == std::string_view::npos ? input.size() : sep) };
-	const std::string_view doc_str = sep == std::string_view::npos ? std::string_view{} : input.substr(sep + 1u);
+	const auto sep	= input.find('\0');
+	const auto path = input.substr(0u, sep == std::string_view::npos ? input.size() : sep);
+	const auto text = sep == std::string_view::npos ? std::string_view{} : input.substr(sep + 1u);
+	const document doc{ text, std::string{ path }, parse(text) };
 
-	// source-path-annotated in-memory parses (both path parameter flavours);
-	// in non-throwing builds these instantiate the full parse_result API
-#if TOML_EXCEPTIONS
-	consume_parse([&] { return toml::parse(doc_str, std::string{ path_str }); }, oss);
-	consume_parse([&] { return toml::parse(doc_str, path_str); }, oss);
-#else
-	toml::parse_result res = toml::parse(doc_str, std::string{ path_str });
-	introspect_result(res, oss);
-	{
-		toml::parse_result moved{ std::move(res) }; // move constructor
-		res = std::move(moved);						// move assignment
-		introspect_result(res, oss);
-		if (res)
-			(void)std::move(res).table(); // rvalue table()
-		else
-			(void)std::move(res).error(); // rvalue error()
-	}
-	{
-		toml::parse_result res2 = toml::parse(doc_str, path_str);
-		introspect_result(res2, oss);
-	}
+	check_strings(doc, oss);
+#if !TOML_EXCEPTIONS
+	check_moved_result(doc, oss);
 #endif
-
-	// istream parse with an induced mid-read failure (or a clean
-	// byte-at-a-time read) plus a source path
-	{
-		const bool fail = (flags & 1u) != 0u && !doc_str.empty();
-		failing_streambuf buf{ doc_str, fail ? doc_str.size() / 2u : static_cast<std::size_t>(-1) };
-		std::istream stream{ &buf };
-		buf.attach(stream);
-#if TOML_EXCEPTIONS
-		consume_parse([&] { return toml::parse(stream, path_str); }, oss);
-#else
-		toml::parse_result stream_res = toml::parse(stream, path_str);
-		introspect_result(stream_res, oss);
-#endif
-	}
-
-	// parse_file on a guaranteed-missing path (open failure branch)
+	if ((flags & 1u) != 0u && !text.empty())
+		check_failing_stream(doc, oss);
+	else
+		check_stream(doc, oss);
 	if ((flags & 2u) != 0u)
-	{
-#if TOML_EXCEPTIONS
-		consume_parse([&] { return toml::parse_file(missing_file_path); }, oss);
-#else
-		toml::parse_result missing = toml::parse_file(missing_file_path);
-		introspect_result(missing, oss);
-#endif
-	}
-
-	// parse_file on a real file (full-read branch, <= 2 MiB threshold)
-	{
-		if (FILE* f = std::fopen(tmp_file_path.c_str(), "wb"))
-		{
-			if (!doc_str.empty())
-				std::fwrite(doc_str.data(), 1u, doc_str.size(), f);
-			std::fclose(f);
-		}
-#if TOML_EXCEPTIONS
-		consume_parse([&] { return toml::parse_file(tmp_file_path); }, oss);
-#else
-		toml::parse_result file_res = toml::parse_file(tmp_file_path);
-		introspect_result(file_res, oss);
-#endif
-	}
-
+		check_missing_file(oss);
+	check_file(doc, oss);
 	return 0;
 }

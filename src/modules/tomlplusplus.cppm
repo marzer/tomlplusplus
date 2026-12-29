@@ -22,7 +22,9 @@ export TOML_NAMESPACE_START
 	 */
 	inline namespace literals
 	{
+#if TOML_ENABLE_PARSER
 		using TOML_NAMESPACE::literals::operator""_toml;
+#endif
 		using TOML_NAMESPACE::literals::operator""_tpath;
 	}
 
@@ -34,7 +36,6 @@ export TOML_NAMESPACE_START
 	using TOML_NAMESPACE::key;
 	using TOML_NAMESPACE::node;
 	using TOML_NAMESPACE::node_view;
-	using TOML_NAMESPACE::parse_error;
 	using TOML_NAMESPACE::parse_result;
 	using TOML_NAMESPACE::path;
 	using TOML_NAMESPACE::path_component;
@@ -62,11 +63,23 @@ export TOML_NAMESPACE_START
 
 	using TOML_NAMESPACE::at_path;
 	using TOML_NAMESPACE::get_line;
-	using TOML_NAMESPACE::operator""_toml;
 	using TOML_NAMESPACE::operator""_tpath;
 	using TOML_NAMESPACE::operator<<;
+	using TOML_NAMESPACE::operator&;
+	using TOML_NAMESPACE::operator&=;
+	using TOML_NAMESPACE::operator|;
+	using TOML_NAMESPACE::operator|=;
+	using TOML_NAMESPACE::operator^;
+	using TOML_NAMESPACE::operator^=;
+	using TOML_NAMESPACE::operator~;
+	using TOML_NAMESPACE::operator!;
+
+#if TOML_ENABLE_PARSER
+	using TOML_NAMESPACE::operator""_toml;
 	using TOML_NAMESPACE::parse;
+	using TOML_NAMESPACE::parse_error;
 	using TOML_NAMESPACE::parse_file;
+#endif
 
 	using TOML_NAMESPACE::is_array;
 	using TOML_NAMESPACE::is_boolean;

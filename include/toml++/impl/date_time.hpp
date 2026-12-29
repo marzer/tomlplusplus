@@ -12,6 +12,8 @@
 #if TOML_ENABLE_CHRONO
 TOML_IMPL_NAMESPACE_START
 {
+	inline constexpr int last_chrono_year = static_cast<int>((std::chrono::year::max)());
+
 	TOML_CONST_GETTER
 	constexpr auto time_of_day(uint8_t hour, uint8_t minute, uint8_t second, uint32_t nanosecond) noexcept
 	{
@@ -70,7 +72,20 @@ TOML_IMPL_NAMESPACE_START
 		const int64_t total_secs = (static_cast<int64_t>(days.count()) * secs_per_day) + (tod.count() / ns_per_sec);
 		const int64_t rem_ns	 = tod.count() % ns_per_sec;
 
-		if constexpr (!std::is_integral_v<to_rep>)
+		if constexpr (value_traits<to_rep>::type == node_type::integer && sizeof(to_rep) > sizeof(int64_t))
+		{
+			if constexpr (!value_traits<to_rep>::is_signed)
+			{
+				if (total_secs < 0)
+					return {};
+			}
+
+			// 128 bits of nanoseconds can hold any date
+			using wide_nanoseconds = std::chrono::duration<to_rep, std::nano>;
+			return std::chrono::floor<ToDuration>(wide_nanoseconds{ std::chrono::seconds{ total_secs } }
+												  + std::chrono::nanoseconds{ rem_ns });
+		}
+		else if constexpr (!std::is_integral_v<to_rep>)
 			return std::chrono::duration_cast<ToDuration>(std::chrono::seconds{ total_secs })
 				 + std::chrono::duration_cast<ToDuration>(std::chrono::nanoseconds{ rem_ns });
 		else
@@ -251,9 +266,14 @@ TOML_NAMESPACE_START
 
 #if TOML_DOXYGEN || TOML_ENABLE_CHRONO
 		/// \brief	Converts the date to a std::chrono::year_month_day.
+		///
+		/// \returns	The date, or one that isn't `ok()` if the year is above 32767, the last that std::chrono::year holds.
 		TOML_PURE_GETTER
 		constexpr std::chrono::year_month_day to_chrono() const noexcept
 		{
+			if (year > impl::last_chrono_year)
+				return { (std::chrono::year::max)(), std::chrono::month{ 0u }, std::chrono::day{ 0u } };
+
 			return { std::chrono::year{ static_cast<int>(year) },
 					 std::chrono::month{ month },
 					 std::chrono::day{ day } };
@@ -462,9 +482,7 @@ TOML_NAMESPACE_START
 		TOML_CONSTRAINED_TEMPLATE((impl::all_integral<H, M>), typename H, typename M)
 		TOML_NODISCARD_CTOR
 		constexpr time_offset(H h, M m) noexcept //
-			: minutes{ static_cast<int16_t>(
-				  (static_cast<impl::common_signed_type<H, M>>(h) * impl::common_signed_type<H, M>{ 60 })
-				  + static_cast<impl::common_signed_type<H, M>>(m)) }
+			: minutes{ static_cast<int16_t>((static_cast<int64_t>(h) * int64_t{ 60 }) + static_cast<int64_t>(m)) }
 		{}
 
 #if TOML_DOXYGEN || TOML_ENABLE_CHRONO
@@ -746,11 +764,15 @@ TOML_NAMESPACE_START
 		///
 		/// \tparam	Duration	The duration type of the result. Finer parts are truncated.
 		///
-		/// \returns	The local time point, or an empty optional if it is out of range for Duration.
+		/// \returns	The local time point, or an empty optional if it is out of range for Duration or the year is
+		/// 			above 32767.
 		template <typename Duration = std::chrono::nanoseconds>
 		TOML_PURE_GETTER
 		constexpr optional<std::chrono::local_time<Duration>> to_chrono() const noexcept
 		{
+			if (date.year > impl::last_chrono_year)
+				return {};
+
 			const auto days		  = std::chrono::local_days{ date.to_chrono() }.time_since_epoch();
 			const auto time_value = impl::time_of_day(time.hour, time.minute, time.second, time.nanosecond);
 			if (const auto result = impl::local_time_cast_checked<Duration>(days, time_value))

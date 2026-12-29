@@ -113,13 +113,15 @@ TOML_IMPL_NAMESPACE_START
 			return out;
 		}
 
-		TOML_PURE_INLINE_GETTER
+		TOML_NODISCARD
+		TOML_ALWAYS_INLINE
 		reference operator*() const noexcept
 		{
 			return *get_proxy();
 		}
 
-		TOML_PURE_INLINE_GETTER
+		TOML_NODISCARD
+		TOML_ALWAYS_INLINE
 		pointer operator->() const noexcept
 		{
 			return get_proxy();
@@ -211,6 +213,8 @@ TOML_NAMESPACE_START
 	  private:
 		/// \cond
 
+		friend class TOML_PARSER_TYPENAME;
+
 		using map_type			 = std::map<toml::key, impl::node_ptr, std::less<>>;
 		using map_pair			 = std::pair<const toml::key, impl::node_ptr>;
 		using map_iterator		 = typename map_type::iterator;
@@ -244,12 +248,14 @@ TOML_NAMESPACE_START
 						  "Wide-character keys are only supported on Windows with "
 						  "TOML_ENABLE_WINDOWS_COMPAT enabled");
 
-#if TOML_ENABLE_WINDOWS_COMPAT
-			if constexpr (impl::is_wide_string<KeyType>)
-				return impl::narrow(static_cast<KeyType&&>(key));
-			else
-#endif
+			if constexpr (std::is_constructible_v<std::string_view, std::remove_reference_t<KeyType>&>)
 				return static_cast<KeyType&&>(key);
+#if TOML_ENABLE_WINDOWS_COMPAT
+			else if constexpr (impl::is_wide_string<KeyType>)
+				return impl::narrow(static_cast<KeyType&&>(key));
+#endif
+			else // e.g. a type that only converts to std::string
+				return toml::key{ static_cast<KeyType&&>(key) };
 		}
 
 		template <typename KeyType, typename MakeNode>
@@ -264,62 +270,54 @@ TOML_NAMESPACE_START
 					 true };
 		}
 
+		// true if a new element with this key goes directly before the hint
+		TOML_PURE_GETTER
+		bool is_accurate_hint(const_map_iterator hint, const toml::key& new_key) const noexcept
+		{
+			return (hint == map_.end() || new_key < hint->first)
+				&& (hint == map_.begin() || std::prev(hint)->first < new_key);
+		}
+
 		TOML_PURE_GETTER
 		TOML_EXPORTED_STATIC_FUNCTION
 		static bool TOML_CALLCONV equal(const table&, const table&) noexcept;
 
 		template <typename Func, typename Table, typename T>
-		using can_for_each = std::disjunction<std::is_invocable<Func, const key&, impl::for_each_ref<T, Table>>, //
-											  std::is_invocable<Func, impl::for_each_ref<T, Table>>>;
-
-		template <typename Func, typename Table, typename T>
-		using can_for_each_nothrow = std::conditional_t<
-			// first form
-			std::is_invocable_v<Func, const key&, impl::for_each_ref<T, Table>>,
-			std::is_nothrow_invocable<Func, const key&, impl::for_each_ref<T, Table>>,
-			std::conditional_t<
-				// second form
-				std::is_invocable_v<Func, impl::for_each_ref<T, Table>>,
-				std::is_nothrow_invocable<Func, impl::for_each_ref<T, Table>>,
-				std::false_type>>;
+		struct can_for_each : std::disjunction<std::is_invocable<Func, const key&, impl::for_each_ref<T, Table>>, //
+											   std::is_invocable<Func, impl::for_each_ref<T, Table>>>
+		{};
 
 		template <typename Func, typename Table>
-		using can_for_each_any = std::disjunction<can_for_each<Func, Table, table>,
-												  can_for_each<Func, Table, array>,
-												  can_for_each<Func, Table, std::string>,
-												  can_for_each<Func, Table, int64_t>,
-												  can_for_each<Func, Table, double>,
-												  can_for_each<Func, Table, bool>,
-												  can_for_each<Func, Table, date>,
-												  can_for_each<Func, Table, time>,
-												  can_for_each<Func, Table, date_time>>;
+		using can_for_each_any = impl::node_types::any_of<can_for_each, Func, Table>;
 
 		template <typename Func, typename Table, typename T>
-		using for_each_is_nothrow_one = std::disjunction<std::negation<can_for_each<Func, Table, T>>, //
-														 can_for_each_nothrow<Func, Table, T>>;
+		struct for_each_is_nothrow_one
+			: std::conditional_t<
+				  // first form
+				  std::is_invocable_v<Func, const key&, impl::for_each_ref<T, Table>>,
+				  impl::for_each_call_is_nothrow<Func, const key&, impl::for_each_ref<T, Table>>,
+				  std::conditional_t<
+					  // second form
+					  std::is_invocable_v<Func, impl::for_each_ref<T, Table>>,
+					  impl::for_each_call_is_nothrow<Func, impl::for_each_ref<T, Table>>,
+					  // not called
+					  std::true_type>>
+		{};
 
 		template <typename Func, typename Table>
-		using for_each_is_nothrow = std::conjunction<for_each_is_nothrow_one<Func, Table, table>,
-													 for_each_is_nothrow_one<Func, Table, array>,
-													 for_each_is_nothrow_one<Func, Table, std::string>,
-													 for_each_is_nothrow_one<Func, Table, int64_t>,
-													 for_each_is_nothrow_one<Func, Table, double>,
-													 for_each_is_nothrow_one<Func, Table, bool>,
-													 for_each_is_nothrow_one<Func, Table, date>,
-													 for_each_is_nothrow_one<Func, Table, time>,
-													 for_each_is_nothrow_one<Func, Table, date_time>>;
+		using for_each_is_nothrow = impl::node_types::all_of<for_each_is_nothrow_one, Func, Table>;
 
 #if !TOML_RETURN_BOOL_FROM_FOR_EACH_BROKEN
 
 		// false stops the loop
-		template <typename Table, typename Func, typename Value>
+		template <typename Table, typename T, typename Func>
 		TOML_NODISCARD
 		static bool for_each_visit([[maybe_unused]] Func&& visitor,
 								   [[maybe_unused]] const key& k,
-								   [[maybe_unused]] Value&& v) //
-			noexcept(for_each_is_nothrow_one<Func&&, Table, Value&&>::value)
+								   [[maybe_unused]] impl::for_each_ref<T, Table> v) //
+			noexcept(for_each_is_nothrow_one<Func&&, Table, T>::value)
 		{
-			using value_ref = impl::for_each_ref<Value&&, Table>;
+			using value_ref = impl::for_each_ref<T, Table>;
 			static_assert(std::is_reference_v<value_ref>);
 
 			// func(key, val)
@@ -333,6 +331,17 @@ TOML_NAMESPACE_START
 			// visitor not compatible with this particular type
 			else
 				return true;
+		}
+
+		template <typename Table, typename Func, typename Node, typename... T>
+		TOML_NODISCARD
+		static bool for_each_visit_node(Func&& visitor, const key& k, Node&& v, impl::type_list<T...>) //
+			noexcept(for_each_is_nothrow<Func&&, Table>::value)
+		{
+			const auto type = v.type();
+			return ((type != impl::node_type_of<T>
+					 || for_each_visit<Table, T>(static_cast<Func&&>(visitor), k, ref_cast<T>(static_cast<Node&&>(v))))
+					&& ...);
 		}
 
 #endif
@@ -384,20 +393,10 @@ TOML_NAMESPACE_START
 						});
 
 #else
-				const auto keep_going = static_cast<node_ref>(*kvp.second)
-											.visit(
-												[&](auto&& v) //
-// left out for MSVC's "legacy lambda processor", which can't compile it
-#if !TOML_DISABLE_CONDITIONAL_NOEXCEPT_LAMBDA
-												noexcept(for_each_is_nothrow_one<Func&&, Table&&, decltype(v)>::value)
-#endif
-												{
-													return table::for_each_visit<Table&&>(static_cast<Func&&>(visitor),
-																						  kvp.first,
-																						  static_cast<decltype(v)>(v));
-												});
-
-				if (!keep_going)
+				if (!for_each_visit_node<Table&&>(static_cast<Func&&>(visitor),
+												  kvp.first,
+												  static_cast<node_ref>(*kvp.second),
+												  impl::node_types{}))
 					return;
 #endif
 			}
@@ -968,14 +967,16 @@ TOML_NAMESPACE_START
 
 		/// \brief A BidirectionalIterator for iterating over key-value pairs in a toml::table.
 		///
-		/// \attention The key-value pair it returns is stored inside the iterator, so reversing it with
-		/// 		   std::reverse_iterator or std::views::reverse gives dangling references.
+		/// \attention The key-value pair is stored inside the iterator, so a reference to it is valid only while
+		/// 		   that iterator exists. The references in `auto& kvp = *tbl.find("key")` and
+		/// 		   `auto&& [k, v] = *it++` dangle, as do those from std::reverse_iterator and std::views::reverse.
 		using iterator = toml::table_iterator;
 
 		/// \brief A BidirectionalIterator for iterating over const key-value pairs in a toml::table.
 		///
-		/// \attention The key-value pair it returns is stored inside the iterator, so reversing it with
-		/// 		   std::reverse_iterator or std::views::reverse gives dangling references.
+		/// \attention The key-value pair is stored inside the iterator, so a reference to it is valid only while
+		/// 		   that iterator exists. The references in `auto& kvp = *tbl.find("key")` and
+		/// 		   `auto&& [k, v] = *it++` dangle, as do those from std::reverse_iterator and std::views::reverse.
 		using const_iterator = toml::const_table_iterator;
 
 		/// \brief	Returns an iterator to the first key-value pair.
@@ -1496,32 +1497,29 @@ TOML_NAMESPACE_START
 						  "The template type argument of table::emplace_hint() must be one "
 						  "of:" TOML_SA_UNWRAPPED_NODE_TYPE_LIST);
 
-			const auto ipos = insert_with_hint(hint, toml::key{ narrow_key(static_cast<KeyType&&>(key)) }, nullptr);
-
-			// if second is nullptr then we successfully claimed the key and inserted the empty sentinel,
-			// so now we have to construct the actual value
-			if (!ipos->second)
+			auto new_key = toml::key{ narrow_key(static_cast<KeyType&&>(key)) };
+			if constexpr (moving_node_ptr)
 			{
-				if constexpr (moving_node_ptr)
+				const auto ipos = insert_with_hint(hint, std::move(new_key), nullptr);
+				if (!ipos->second) // the key is new
 					ipos->second = std::move(static_cast<ValueArgs&&>(args)...);
-				else
-				{
-#if TOML_COMPILER_HAS_EXCEPTIONS
-					try
-					{
-#endif
-						ipos->second.reset(new impl::wrap_node<unwrapped_type>{ static_cast<ValueArgs&&>(args)... });
-#if TOML_COMPILER_HAS_EXCEPTIONS
-					}
-					catch (...)
-					{
-						erase(const_map_iterator{ ipos }); // strong exception guarantee
-						throw;
-					}
-#endif
-				}
+				return iterator{ ipos };
 			}
-			return iterator{ ipos };
+			else
+			{
+				auto pos = const_map_iterator{ hint };
+				if (!is_accurate_hint(pos, new_key))
+				{
+					const auto lower_bound = get_lower_bound(new_key);
+					if (lower_bound != map_.end() && lower_bound->first == new_key)
+						return iterator{ lower_bound };
+					pos = lower_bound;
+				}
+
+				// args may refer to this table, so the value is made before the table changes
+				auto value = impl::node_ptr{ impl::make_emplaced_node<ValueType>(static_cast<ValueArgs&&>(args)...) };
+				return iterator{ insert_with_hint(const_iterator{ pos }, std::move(new_key), std::move(value)) };
+			}
 		}
 
 		/// \brief	Inserts a new value at a specific key if one did not already exist.
@@ -1634,10 +1632,11 @@ TOML_NAMESPACE_START
 		{
 			for (auto it = begin; it != end; ++it)
 			{
+				auto&& kvp = *it;
 				if constexpr (std::is_rvalue_reference_v<decltype(*it)>)
-					insert(std::move((*it).first), std::move((*it).second), flags);
-				else
-					insert((*it).first, (*it).second, flags);
+					insert(std::move(kvp.first), std::move(kvp.second), flags);
+				else // a pair returned by value can hold references, which are not moved from
+					insert(static_cast<decltype(kvp)>(kvp).first, static_cast<decltype(kvp)>(kvp).second, flags);
 			}
 		}
 
@@ -1767,7 +1766,7 @@ TOML_NAMESPACE_START
 			const auto [ipos, inserted] = insert_if_absent(
 				narrow_key(static_cast<KeyType&&>(key)),
 				[&]()
-				{ return impl::node_ptr{ new impl::wrap_node<unwrapped_type>{ static_cast<ValueArgs&&>(args)... } }; });
+				{ return impl::node_ptr{ impl::make_emplaced_node<ValueType>(static_cast<ValueArgs&&>(args)...) }; });
 			return { iterator{ ipos }, inserted };
 		}
 

@@ -8,24 +8,6 @@ TOML_DISABLE_SPAM_WARNINGS;
 
 namespace
 {
-	template <typename L, typename R>
-	void check_ordering(const L& lhs, const R& rhs, int expected)
-	{
-		INFO("'" << lhs << "' vs '" << rhs << "'");
-		CHECK((lhs == rhs) == (expected == 0));
-		CHECK((lhs != rhs) == (expected != 0));
-		CHECK((lhs < rhs) == (expected < 0));
-		CHECK((lhs <= rhs) == (expected <= 0));
-		CHECK((lhs > rhs) == (expected > 0));
-		CHECK((lhs >= rhs) == (expected >= 0));
-		CHECK((rhs == lhs) == (expected == 0));
-		CHECK((rhs != lhs) == (expected != 0));
-		CHECK((rhs < lhs) == (expected > 0));
-		CHECK((rhs <= lhs) == (expected >= 0));
-		CHECK((rhs > lhs) == (expected < 0));
-		CHECK((rhs >= lhs) == (expected <= 0));
-	}
-
 	void check_source(const toml::key& k, const source_region& expected)
 	{
 		CHECK(k.source().begin == expected.begin);

@@ -62,6 +62,90 @@ namespace toml
 	CHECK_NODE_TYPE_MAPPING(toml::array, node_type::array);
 	CHECK_NODE_TYPE_MAPPING(toml::table, node_type::table);
 
+#define CHECK_TRAIT(trait, T, expected)                                                                                \
+	static_assert(trait<T> == expected);                                                                               \
+	static_assert(trait<const T> == expected);                                                                         \
+	static_assert(trait<T&> == expected);                                                                              \
+	static_assert(trait<const T&> == expected);                                                                        \
+	static_assert(trait<T&&> == expected)
+
+	CHECK_TRAIT(is_table, table, true);
+	CHECK_TRAIT(is_table, array, false);
+	CHECK_TRAIT(is_table, node, false);
+	CHECK_TRAIT(is_table, value<int64_t>, false);
+	CHECK_TRAIT(is_table, node_view<node>, false);
+
+	CHECK_TRAIT(is_array, array, true);
+	CHECK_TRAIT(is_array, table, false);
+	CHECK_TRAIT(is_array, node, false);
+	CHECK_TRAIT(is_array, value<int64_t>, false);
+	CHECK_TRAIT(is_array, node_view<node>, false);
+
+	CHECK_TRAIT(is_date, date, true);
+	CHECK_TRAIT(is_date, value<date>, true);
+	CHECK_TRAIT(is_date, time, false);
+	CHECK_TRAIT(is_date, value<date_time>, false);
+	CHECK_TRAIT(is_date, table, false);
+	CHECK_TRAIT(is_date, node_view<node>, false);
+
+	CHECK_TRAIT(is_time, time, true);
+	CHECK_TRAIT(is_time, value<time>, true);
+	CHECK_TRAIT(is_time, date, false);
+	CHECK_TRAIT(is_time, value<date_time>, false);
+	CHECK_TRAIT(is_time, table, false);
+	CHECK_TRAIT(is_time, node_view<node>, false);
+
+	CHECK_TRAIT(is_date_time, date_time, true);
+	CHECK_TRAIT(is_date_time, value<date_time>, true);
+	CHECK_TRAIT(is_date_time, date, false);
+	CHECK_TRAIT(is_date_time, value<time>, false);
+	CHECK_TRAIT(is_date_time, table, false);
+	CHECK_TRAIT(is_date_time, node_view<node>, false);
+
+	CHECK_TRAIT(is_chronological, date, true);
+	CHECK_TRAIT(is_chronological, time, true);
+	CHECK_TRAIT(is_chronological, date_time, true);
+	CHECK_TRAIT(is_chronological, value<date>, true);
+	CHECK_TRAIT(is_chronological, value<time>, true);
+	CHECK_TRAIT(is_chronological, value<date_time>, true);
+	CHECK_TRAIT(is_chronological, time_offset, false);
+	CHECK_TRAIT(is_chronological, int64_t, false);
+	CHECK_TRAIT(is_chronological, array, false);
+	CHECK_TRAIT(is_chronological, node_view<node>, false);
+
+	CHECK_TRAIT(is_value, std::string, true);
+	CHECK_TRAIT(is_value, int64_t, true);
+	CHECK_TRAIT(is_value, double, true);
+	CHECK_TRAIT(is_value, bool, true);
+	CHECK_TRAIT(is_value, date, true);
+	CHECK_TRAIT(is_value, time, true);
+	CHECK_TRAIT(is_value, date_time, true);
+	CHECK_TRAIT(is_value, value<std::string>, true);
+	CHECK_TRAIT(is_value, value<int64_t>, true);
+	CHECK_TRAIT(is_value, value<double>, true);
+	CHECK_TRAIT(is_value, value<bool>, true);
+	CHECK_TRAIT(is_value, value<date>, true);
+	CHECK_TRAIT(is_value, value<time>, true);
+	CHECK_TRAIT(is_value, value<date_time>, true);
+	CHECK_TRAIT(is_value, table, false);
+	CHECK_TRAIT(is_value, array, false);
+	CHECK_TRAIT(is_value, node, false);
+	CHECK_TRAIT(is_value, node_view<node>, false);
+
+	CHECK_TRAIT(is_node, node, true);
+	CHECK_TRAIT(is_node, table, true);
+	CHECK_TRAIT(is_node, array, true);
+	CHECK_TRAIT(is_node, value<int64_t>, true);
+	CHECK_TRAIT(is_node, int64_t, false);
+	CHECK_TRAIT(is_node, node_view<node>, false);
+
+	CHECK_TRAIT(is_node_view, node_view<node>, true);
+	CHECK_TRAIT(is_node_view, node_view<const node>, true);
+	CHECK_TRAIT(is_node_view, node, false);
+	CHECK_TRAIT(is_node_view, table, false);
+	CHECK_TRAIT(is_node_view, value<int64_t>, false);
+	CHECK_TRAIT(is_node_view, int64_t, false);
+
 #define CHECK_CAN_REPRESENT_NATIVE(T, expected)                                                                        \
 	static_assert((impl::value_traits<T>::is_native || impl::value_traits<T>::can_represent_native) == expected)
 
@@ -109,7 +193,7 @@ namespace toml
 	CHECK_CAN_REPRESENT_NATIVE(const char8_t[2], false);
 	CHECK_CAN_REPRESENT_NATIVE(char8_t (&)[2], false);
 	CHECK_CAN_REPRESENT_NATIVE(const char8_t (&)[2], false);
-	CHECK_CAN_REPRESENT_NATIVE(char (&&)[2], false);
+	CHECK_CAN_REPRESENT_NATIVE(char8_t (&&)[2], false);
 	CHECK_CAN_REPRESENT_NATIVE(const char8_t (&&)[2], false);
 	CHECK_CAN_REPRESENT_NATIVE(const char8_t*, true);
 	CHECK_CAN_REPRESENT_NATIVE(const char8_t* const, true);

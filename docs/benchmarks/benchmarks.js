@@ -112,15 +112,15 @@
 			);
 		}
 		table.append(body);
-		return element("div", "m-scroll", table);
+		return element("div", "m-scroll benchmarks-table", table);
 	}
 
 	function makeCaption(data, { operation, group, doc }) {
 		const baseline = fullName(data.implementations[0]);
 		const subject = doc
 			? `${operationNames[operation]} ${doc.name} (${formatSize(doc.bytes)}), in MB/s.`
-			: `${operationNames[operation]} speed relative to ${baseline}, average of the ${group} documents.`;
-		return element("div", "benchmarks-caption", `${subject} Longer is faster.`);
+			: `${operationNames[operation]} speed relative to ${baseline}, averaged over the ${group} documents.`;
+		return element("div", "benchmarks-caption", `${subject} Longer bars are faster.`);
 	}
 
 	function makeControls(data, view, update) {

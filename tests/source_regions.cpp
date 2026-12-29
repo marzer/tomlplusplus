@@ -8,31 +8,6 @@ TOML_DISABLE_SPAM_WARNINGS;
 
 namespace
 {
-	void check_ordering(source_position lhs, source_position rhs, int expected)
-	{
-		INFO(lhs << " vs " << rhs);
-		CHECK((lhs == rhs) == (expected == 0));
-		CHECK((lhs != rhs) == (expected != 0));
-		CHECK((lhs < rhs) == (expected < 0));
-		CHECK((lhs <= rhs) == (expected <= 0));
-		CHECK((lhs > rhs) == (expected > 0));
-		CHECK((lhs >= rhs) == (expected >= 0));
-		CHECK((rhs == lhs) == (expected == 0));
-		CHECK((rhs != lhs) == (expected != 0));
-		CHECK((rhs < lhs) == (expected > 0));
-		CHECK((rhs <= lhs) == (expected >= 0));
-		CHECK((rhs > lhs) == (expected < 0));
-		CHECK((rhs >= lhs) == (expected <= 0));
-	}
-
-	template <typename T>
-	std::string streamed(const T& val)
-	{
-		std::ostringstream ss;
-		ss << val;
-		return std::move(ss).str();
-	}
-
 	constexpr auto max_index = std::numeric_limits<source_index>::max();
 
 	void check_region(const node* n, source_position begin, source_position end)
@@ -75,26 +50,26 @@ TEST_CASE("source positions - comparison")
 
 	SECTION("equal")
 	{
-		check_ordering({ 1, 1 }, { 1, 1 }, 0);
-		check_ordering({ max_index, max_index }, { max_index, max_index }, 0);
+		check_ordering(source_position{ 1, 1 }, source_position{ 1, 1 }, 0);
+		check_ordering(source_position{ max_index, max_index }, source_position{ max_index, max_index }, 0);
 	}
 
 	SECTION("column")
 	{
-		check_ordering({ 3, 7 }, { 3, 8 }, -1);
-		check_ordering({ 3, max_index }, { 3, 1 }, 1);
+		check_ordering(source_position{ 3, 7 }, source_position{ 3, 8 }, -1);
+		check_ordering(source_position{ 3, max_index }, source_position{ 3, 1 }, 1);
 	}
 
 	SECTION("line")
 	{
-		check_ordering({ 3, 7 }, { 4, 7 }, -1);
-		check_ordering({ max_index, 1 }, { 1, 1 }, 1);
+		check_ordering(source_position{ 3, 7 }, source_position{ 4, 7 }, -1);
+		check_ordering(source_position{ max_index, 1 }, source_position{ 1, 1 }, 1);
 	}
 
 	SECTION("line outranks column")
 	{
-		check_ordering({ 1, max_index }, { 2, 1 }, -1);
-		check_ordering({ max_index, 1 }, { max_index - 1u, max_index }, 1);
+		check_ordering(source_position{ 1, max_index }, source_position{ 2, 1 }, -1);
+		check_ordering(source_position{ max_index, 1 }, source_position{ max_index - 1u, max_index }, 1);
 	}
 }
 

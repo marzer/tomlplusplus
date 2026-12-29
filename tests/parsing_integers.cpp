@@ -354,6 +354,34 @@ TEST_CASE("parsing - integers (malformed)")
 						"1:12: Error while parsing octal integer: underscores must be followed by digits"sv);
 }
 
+TEST_CASE("parsing - integers (long literals)")
+{
+	for (const size_t zeroes : { 120u, 130u, 300u, 5000u })
+	{
+		const std::string padding(zeroes, '0');
+		parse_expected_value(FILE_LINE_ARGS, "0x" + padding + "7fffffffffffffff", INT64_MAX);
+		parse_expected_value(FILE_LINE_ARGS, "0o" + padding + "17", 017);
+		parse_expected_value(FILE_LINE_ARGS, "0b" + padding + "101", 0b101);
+	}
+
+	const std::string ones(200u, '1');
+	parsing_should_fail(FILE_LINE_ARGS,
+						"int = " + ones,
+						"1:7: Error while parsing decimal integer: '" + ones
+							+ "' is not representable as a signed 64-bit integer");
+	parsing_should_fail(FILE_LINE_ARGS,
+						"int = -1_" + ones,
+						"1:7: Error while parsing decimal integer: '-1" + ones
+							+ "' is not representable as a signed 64-bit integer");
+	parsing_should_fail(FILE_LINE_ARGS,
+						"int = 0x" + ones,
+						"1:7: Error while parsing hexadecimal integer: '0x" + ones
+							+ "' is not representable as a signed 64-bit integer");
+	parsing_should_fail(FILE_LINE_ARGS,
+						"int = " + ones + "g",
+						"1:207: Error while parsing decimal integer: expected decimal digit, saw 'g'");
+}
+
 TEST_CASE("parsing - integers (long values with underscores)")
 {
 	struct base

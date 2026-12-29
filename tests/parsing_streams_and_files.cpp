@@ -119,27 +119,6 @@ namespace
 		}
 	};
 
-	template <typename Func>
-	std::optional<parse_error> parse_failure(Func&& parse)
-	{
-#if TOML_EXCEPTIONS
-		try
-		{
-			static_cast<void>(parse());
-		}
-		catch (const parse_error& err)
-		{
-			return err;
-		}
-		return {};
-#else
-		auto result = parse();
-		if (result)
-			return {};
-		return std::move(result).error();
-#endif
-	}
-
 #if TOML_EXCEPTIONS
 
 	// in_avail() calls showmanyc() once the first fail_at bytes are used up
@@ -562,6 +541,70 @@ TEST_CASE("parsing - stream edge cases")
 		CHECK(err->source().begin == source_position{ 1, 1 });
 	}
 
+	SECTION("a stream that sets badbit and then reports its end has ended, unless it fails in the first three bytes")
+	{
+		struct failing_buf : std::stringbuf
+		{
+			using std::stringbuf::stringbuf;
+			std::istream* stream = {};
+
+		  protected:
+			int_type underflow() override
+			{
+				stream->setstate(std::ios::badbit);
+				return traits_type::eof();
+			}
+		};
+
+		failing_buf buf{ "a = 1\n" };
+		std::istream stream{ &buf };
+		buf.stream	   = &stream;
+		const auto tbl = toml::parse(stream);
+		CHECK(tbl["a"] == 1);
+
+		failing_buf short_buf{ "#" };
+		std::istream short_stream{ &short_buf };
+		short_buf.stream = &short_stream;
+		const auto err	 = parse_failure([&]() { return toml::parse(short_stream); });
+		REQUIRE(err);
+		CHECK(err->description() == "An I/O error occurred while reading from the underlying stream"sv);
+	}
+
+	SECTION("an open pipe that ends in a miscased keyword")
+	{
+		struct pipe_buf : std::streambuf
+		{
+			std::string data;
+			size_t pos	 = {};
+			bool blocked = {};
+
+			explicit pipe_buf(std::string_view d) : data{ d }
+			{}
+
+		  protected:
+			int_type underflow() override
+			{
+				blocked = blocked || pos == data.length();
+				if (blocked)
+					return traits_type::eof();
+				char* const c = data.data() + pos++;
+				setg(c, c, c + 1);
+				return traits_type::to_int_type(*c);
+			}
+		};
+
+		for (const auto doc : { "a = TRUE"sv, "a = FALSE"sv, "a = INF"sv, "a = NAN"sv })
+		{
+			INFO(doc);
+			pipe_buf buf{ doc };
+			std::istream stream{ &buf };
+			const auto err = parse_failure([&]() { return toml::parse(stream); });
+			REQUIRE(err);
+			CHECK(err->source().begin == source_position{ 1, 5 });
+			CHECK_FALSE(buf.blocked);
+		}
+	}
+
 	SECTION("a code point cut short at the end of a full block")
 	{
 		std::istringstream stream{ "# " + std::string(29u, ' ') + "\xE2" };
@@ -576,10 +619,9 @@ TEST_CASE("parsing - stream edge cases")
 		std::string doc = "a = 1";
 		for (size_t i = 0; i < 130u; i++)
 			doc += "\xE2\x82\xAC";
-		parsing_should_fail(
-			FILE_LINE_ARGS,
-			doc,
-			"1:5: Error while parsing value: numeric value too long to identify type - cannot exceed 126 characters"sv);
+		parsing_should_fail(FILE_LINE_ARGS,
+							doc,
+							"1:6: Error while parsing decimal integer: expected decimal digit, saw '\xE2\x82\xAC'"sv);
 	}
 }
 
@@ -706,6 +748,50 @@ TEST_CASE("parsing - long stretches across a read or validation boundary")
 								column_after(key)
 									+ R"(: Error while parsing key-value pair: expected '=', saw '\u0001')");
 		}
+	}
+}
+
+TEST_CASE("parsing - keys and values across a read or validation boundary")
+{
+	const auto check_line = [](std::string_view line, size_t boundary, const auto& parse)
+	{
+		const auto expected_result = parse(std::string{ line });
+		const table& expected	   = expected_result;
+
+		for (size_t cut = 1; cut < line.length(); cut++)
+		{
+			INFO(line << " cut after byte " << cut << " at " << boundary);
+			const auto comment	= "#" + std::string(boundary - cut - 2u, 'x') + "\n";
+			const auto result	= parse(comment + std::string{ line });
+			const table& parsed = result;
+			CHECK(parsed == expected);
+
+			const auto [key, val]					= *parsed.begin();
+			const auto [expected_key, expected_val] = *expected.begin();
+			CHECK(key.source().begin == source_position{ 2u, 1u });
+			CHECK(key.source().end == source_position{ 2u, expected_key.source().end.column });
+			CHECK(val.source().begin == source_position{ 2u, expected_val.source().begin.column });
+			CHECK(val.source().end == source_position{ 2u, expected_val.source().end.column });
+		}
+	};
+
+	for (const auto line : { "key = \"text \xE2\x82\xAC\""sv,
+							 "key = 'text' # comment"sv,
+							 "key = \"\""sv,
+							 "key = '''text'''"sv,
+							 "key = true"sv,
+							 "key = false"sv,
+							 "key = -1234567"sv,
+							 "key = 1234.5678"sv,
+							 "key = 1979-05-27"sv,
+							 "key = 07:32:15"sv,
+							 "key = 1979-05-27T07:32:15.123456789+01:30"sv,
+							 "key = 1979-05-27 07:32:15Z"sv,
+							 "key  =  [ 1, 'two', { three = 3 } ]"sv,
+							 "a.\"b c\" . d = 1"sv })
+	{
+		check_line(line, 4096u, [](const std::string& doc) { return toml::parse(doc); });
+		check_line(line, 256u, parse_through<unseekable_buf>);
 	}
 }
 
@@ -920,6 +1006,20 @@ TEST_CASE("parsing - files")
 			REQUIRE(err->source().path);
 			CHECK(*err->source().path == path);
 		}
+	}
+
+	SECTION("a file with a reported size of zero")
+	{
+		const std::string path = "/proc/sys/kernel/ostype"; // "Linux\n"
+		if (::access(path.c_str(), R_OK) != 0)
+			SKIP(path << " is not available");
+
+		const auto err = parse_failure([&]() { return toml::parse_file(path); });
+		REQUIRE(err);
+		CHECK(err->description() == R"(Error while parsing key-value pair: expected '=', saw '\n')"sv);
+		CHECK(err->source().begin == source_position{ 1, 6 });
+		REQUIRE(err->source().path);
+		CHECK(*err->source().path == path);
 	}
 
 #endif

@@ -11,6 +11,11 @@
 #include <string>
 #include <string_view>
 
+// doesn't compile if a header above includes <cxxabi.h>, which declares an alias with this name
+namespace abi
+{
+}
+
 namespace
 {
 	std::string describe(const toml::parse_error& err)

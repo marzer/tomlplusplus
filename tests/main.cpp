@@ -5,6 +5,7 @@
 
 #ifdef _MSC_VER
 #pragma warning(disable : 4619)
+#pragma warning(disable : 4996)
 #pragma warning(disable : 5262)
 #pragma warning(disable : 5264)
 #endif
@@ -12,6 +13,7 @@
 #define CATCH_AMALGAMATED_CUSTOM_MAIN
 #include "lib_catch2.hpp"
 #include <clocale>
+#include <cstdlib>
 #include <iostream>
 #include <locale>
 #ifdef _WIN32
@@ -73,12 +75,17 @@ int main(int argc, char* argv[])
 #ifdef _WIN32
 	SetConsoleOutputCP(65001);
 #endif
-	if (!std::setlocale(LC_ALL, ""))
+	// windows ignores LC_ALL when the name is empty
+	const auto env_locale  = std::getenv("LC_ALL");
+	const auto locale_name = env_locale ? env_locale : "";
+	if (!std::setlocale(LC_ALL, locale_name))
 	{
-		std::cerr << "skipped: the locale requested by the environment is not installed\n";
-		return 77;
+		const auto required = std::getenv("TOMLPLUSPLUS_REQUIRE_LOCALES") != nullptr;
+		std::cerr << (required ? "failed" : "skipped")
+				  << ": the locale requested by the environment is not installed\n";
+		return required ? EXIT_FAILURE : 77;
 	}
-	std::locale::global(std::locale(""));
+	std::locale::global(std::locale(locale_name));
 	if (auto result = Catch::Session().run(argc, argv))
 		return result;
 

@@ -33,8 +33,8 @@ Packagers depend on details that look internal:
 
 - CMake keeps the target `tomlplusplus::tomlplusplus` and its options. Meson keeps its option names, deprecated ones
   included.
-- vcpkg builds with Meson and regex-patches the `IMPORTED_LOCATION` line in `cmake/tomlplusplusConfig.cmake.meson.in`,
-  so that line keeps its shape.
+- vcpkg builds the compiled library with CMake and moves the package files from `lib/cmake/tomlplusplus`, so they stay
+  in that directory.
 - Conan copies the headers in `include/`, the root `toml.hpp` and `LICENSE`. The root `toml.hpp` stays committed.
 - OSS-Fuzz builds with `fuzzing/build.sh` from `master`, so a change to it takes effect only after merge.
 

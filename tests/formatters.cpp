@@ -13,12 +13,10 @@ TOML_ENABLE_WARNINGS;
 namespace
 {
 	template <typename Formatter, typename T>
-	static auto format_to_string(const T& obj,
-								 format_flags flags			= Formatter::default_flags,
-								 format_flags exclude_flags = format_flags::none)
+	static auto format_to_string(const T& obj)
 	{
 		std::stringstream ss;
-		ss << "*****\n" << Formatter{ obj, flags & ~(exclude_flags) } << "\n*****";
+		ss << "*****\n" << Formatter{ obj } << "\n*****";
 		return ss.str();
 	}
 
@@ -112,25 +110,9 @@ namespace
 
 	static std::optional<table> parse_printed(std::string_view str)
 	{
-#if TOML_EXCEPTIONS
-		try
-		{
-			return toml::parse(str);
-		}
-		catch (const parse_error& err)
-		{
-			UNSCOPED_INFO(err);
-			return {};
-		}
-#else
-		auto result = toml::parse(str);
-		if (!result)
-		{
-			UNSCOPED_INFO(result.error());
-			return {};
-		}
-		return std::move(result).table();
-#endif
+		if (const auto err = parse_failure([=] { return toml::parse(str); }))
+			UNSCOPED_INFO(*err);
+		return parse_quietly(str);
 	}
 
 	template <typename Formatter, typename T>
@@ -599,6 +581,36 @@ second_block = "0123456789 01234 caf\u00E9 0123456789 012"
 tail = "0123456789 0123456789 0123456789 caf\u00E9")"sv);
 }
 
+TEST_CASE("formatters - toml_formatter finds special characters anywhere in a string")
+{
+	struct special
+	{
+		std::string_view character;
+		std::string_view printed;
+		char quote;
+	};
+
+	for (const auto& [character, printed, quote] : { special{ "'"sv, "'"sv, '"' },
+													 special{ "\x01"sv, R"(\u0001)"sv, '"' },
+													 special{ "\x7F"sv, R"(\u007F)"sv, '"' },
+													 special{ "\xC2\x80"sv, R"(\u0080)"sv, '"' },
+													 special{ "\xC3\xA9"sv, "\xC3\xA9"sv, '\'' },
+													 special{ "\\"sv, "\\"sv, '\'' } })
+	{
+		for (size_t length = 0; length < 40u; length++)
+		{
+			for (size_t i = 0; i <= length; i++)
+			{
+				const std::string before(i, '~');
+				const std::string after(length - i, ' ');
+				INFO(printed << " after " << i << " of " << length << " characters");
+				CHECK(print_with<toml_formatter>(table{ { "a", before + std::string{ character } + after } })
+					  == "a = " + (quote + before) + std::string{ printed } + after + quote);
+			}
+		}
+	}
+}
+
 TEST_CASE("formatters - toml_formatter string escapes")
 {
 	const auto data = toml::table{ { "backslash_apostrophe", "a\\b'c"sv },
@@ -856,6 +868,32 @@ pow10_16 = 1e+16
 pow10_minus_5 = 1e-05
 tenth = 0.1
 third = 0.3333333333333333)"sv);
+	}
+
+	SECTION("eight decimals and more")
+	{
+		const auto decimals = toml::table{ { "above_a_short_one", std::nextafter(0.3, 1.0) },
+										   { "below_a_short_one", std::nextafter(1024.0, 0.0) },
+										   { "below_ten_million", 9999999.99999999 },
+										   { "eight", -0.12345678 },
+										   { "leading_zeros", 5.00000001 },
+										   { "nine", 0.123456789 },
+										   { "pow2_minus_8", 0.00390625 },
+										   { "pow2_minus_9", 0.001953125 },
+										   { "ten_million", 10000000.0 },
+										   { "trailing_zeros", 1234.5 } };
+
+		CHECK_TOML_ROUND_TRIP(decimals, toml_formatter::default_flags, R"(
+above_a_short_one = 0.30000000000000004
+below_a_short_one = 1023.9999999999999
+below_ten_million = 9999999.99999999
+eight = -0.12345678
+leading_zeros = 5.00000001
+nine = 0.123456789
+pow2_minus_8 = 0.00390625
+pow2_minus_9 = 0.001953125
+ten_million = 10000000.0
+trailing_zeros = 1234.5)"sv);
 	}
 
 	SECTION("fixed notation from 1e-4 up to 1e16")
@@ -1425,6 +1463,60 @@ temporal = [ 2021-01-02, 03:04:05, 2021-01-02T03:04:05+01:00 ])"sv);
 
 		CHECK_TOML_ROUND_TRIP(toml::table{ { "arr", six } }, toml_formatter::default_flags, inline_expected);
 		CHECK_TOML_ROUND_TRIP(toml::table{ { "arr", seven } }, toml_formatter::default_flags, wrapped_expected);
+	}
+
+	SECTION("a few full-precision floats take the width they print at")
+	{
+		const auto check = [](double val, const std::string& text, size_t padding, format_flags extra_flags)
+		{
+			// 119 columns stay on one line and 120 wrap
+			const auto print = [&](const std::string& str)
+			{
+				return print_with<toml_formatter>(toml::array{ val, val, val, val, str },
+												  toml_formatter::default_flags | extra_flags);
+			};
+			const std::string fits(padding, 'x');
+			const std::string wraps(padding + 1u, 'x');
+			std::string fits_expected  = "[ ";
+			std::string wraps_expected = "[";
+			for (int i = 0; i < 4; i++)
+			{
+				fits_expected += text + ", ";
+				wraps_expected += "\n    " + text + ",";
+			}
+
+			CAPTURE(text);
+			CHECK(print(fits) == fits_expected + "'" + fits + "' ]");
+			CHECK(print(wraps) == wraps_expected + "\n    '" + wraps + "'\n]");
+		};
+
+		static constexpr auto lowest  = std::numeric_limits<double>::lowest();
+		static constexpr auto relaxed = format_flags::relaxed_float_precision;
+		check(1.0 / 3.0, "0.3333333333333333", 32, {});
+		check(-0.10000000000000002, "-0.10000000000000002", 24, {});
+		check(lowest, "-1.7976931348623157e+308", 8, {});
+		check(1.0 / 3.0, "0.333333", 72, relaxed);
+		check(lowest, "-1.79769e+308", 52, relaxed);
+	}
+
+	SECTION("arrays inside a one-line array stay on that line")
+	{
+		const auto pair			= toml::array{ 1.0 / 3.0, 1.0 / 3.0 };
+		const std::string text	= "[ 0.3333333333333333, 0.3333333333333333 ]";
+		const std::string fits	= std::string(22, 'x');
+		const std::string wraps = std::string(23, 'x');
+
+		CHECK(print_with<toml_formatter>(toml::array{ pair, pair, fits })
+			  == "[ " + text + ", " + text + ", '" + fits + "' ]");
+		CHECK(print_with<toml_formatter>(toml::array{ pair, pair, wraps })
+			  == "[\n    " + text + ",\n    " + text + ",\n    '" + wraps + "'\n]");
+	}
+
+	SECTION("a long array inside a wrapped array wraps")
+	{
+		const std::string text = std::string(120, 'x');
+		CHECK(print_with<toml_formatter>(toml::array{ toml::array{ text }, 1 })
+			  == "[\n    [\n        '" + text + "'\n    ],\n    1\n]");
 	}
 
 	SECTION("short floats take the width they print at")

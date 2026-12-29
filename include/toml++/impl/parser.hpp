@@ -44,9 +44,9 @@ TOML_NAMESPACE_START
 	/// 						then this parameter can safely be left blank.
 	///
 	/// \returns	\conditional_return{With exceptions}
-	///				A toml::table.
+	///				A toml::table. Throws a toml::parse_error if parsing fails.
 	/// 			\conditional_return{Without exceptions}
-	///				A toml::parse_result.
+	///				A toml::parse_result. It contains a toml::parse_error if parsing fails.
 	TOML_NODISCARD
 	TOML_EXPORTED_FREE_FUNCTION
 	parse_result TOML_CALLCONV parse(std::string_view doc, std::string_view source_path = {});
@@ -68,9 +68,9 @@ TOML_NAMESPACE_START
 	/// 						then this parameter can safely be left blank.
 	///
 	/// \returns	\conditional_return{With exceptions}
-	///				A toml::table.
+	///				A toml::table. Throws a toml::parse_error if parsing fails.
 	/// 			\conditional_return{Without exceptions}
-	///				A toml::parse_result.
+	///				A toml::parse_result. It contains a toml::parse_error if parsing fails.
 	TOML_NODISCARD
 	TOML_EXPORTED_FREE_FUNCTION
 	parse_result TOML_CALLCONV parse(std::string_view doc, std::string && source_path);
@@ -91,9 +91,9 @@ TOML_NAMESPACE_START
 	/// 						an empty path.
 	///
 	/// \returns	\conditional_return{With exceptions}
-	///				A toml::table.
+	///				A toml::table. Throws a toml::parse_error if parsing fails.
 	/// 			\conditional_return{Without exceptions}
-	///				A toml::parse_result.
+	///				A toml::parse_result. It contains a toml::parse_error if parsing fails.
 	TOML_NODISCARD
 	TOML_ALWAYS_INLINE
 	parse_result parse(std::string_view doc, const char* source_path)
@@ -113,9 +113,9 @@ TOML_NAMESPACE_START
 	/// \param 	file_path		The path of the file to parse. Its contents must be valid UTF-8.
 	///
 	/// \returns	\conditional_return{With exceptions}
-	///				A toml::table.
+	///				A toml::table. Throws a toml::parse_error if the file can't be read or parsed.
 	/// 			\conditional_return{Without exceptions}
-	///				A toml::parse_result.
+	///				A toml::parse_result. It contains a toml::parse_error if the file can't be read or parsed.
 	TOML_NODISCARD
 	TOML_EXPORTED_FREE_FUNCTION
 	parse_result TOML_CALLCONV parse_file(std::string_view file_path);
@@ -139,9 +139,9 @@ TOML_NAMESPACE_START
 	/// 						then this parameter can safely be left blank.
 	///
 	/// \returns	\conditional_return{With exceptions}
-	///				A toml::table.
+	///				A toml::table. Throws a toml::parse_error if parsing fails.
 	/// 			\conditional_return{Without exceptions}
-	///				A toml::parse_result.
+	///				A toml::parse_result. It contains a toml::parse_error if parsing fails.
 	TOML_NODISCARD
 	TOML_EXPORTED_FREE_FUNCTION
 	parse_result TOML_CALLCONV parse(std::u8string_view doc, std::string_view source_path = {});
@@ -163,9 +163,9 @@ TOML_NAMESPACE_START
 	/// 						then this parameter can safely be left blank.
 	///
 	/// \returns	\conditional_return{With exceptions}
-	///				A toml::table.
+	///				A toml::table. Throws a toml::parse_error if parsing fails.
 	/// 			\conditional_return{Without exceptions}
-	///				A toml::parse_result.
+	///				A toml::parse_result. It contains a toml::parse_error if parsing fails.
 	TOML_NODISCARD
 	TOML_EXPORTED_FREE_FUNCTION
 	parse_result TOML_CALLCONV parse(std::u8string_view doc, std::string && source_path);
@@ -186,9 +186,9 @@ TOML_NAMESPACE_START
 	/// 						an empty path.
 	///
 	/// \returns	\conditional_return{With exceptions}
-	///				A toml::table.
+	///				A toml::table. Throws a toml::parse_error if parsing fails.
 	/// 			\conditional_return{Without exceptions}
-	///				A toml::parse_result.
+	///				A toml::parse_result. It contains a toml::parse_error if parsing fails.
 	TOML_NODISCARD
 	TOML_ALWAYS_INLINE
 	parse_result parse(std::u8string_view doc, const char* source_path)
@@ -208,9 +208,9 @@ TOML_NAMESPACE_START
 	/// \param 	file_path		The path of the file to parse. Its contents must be valid UTF-8.
 	///
 	/// \returns	\conditional_return{With exceptions}
-	///				A toml::table.
+	///				A toml::table. Throws a toml::parse_error if the file can't be read or parsed.
 	/// 			\conditional_return{Without exceptions}
-	///				A toml::parse_result.
+	///				A toml::parse_result. It contains a toml::parse_error if the file can't be read or parsed.
 	TOML_NODISCARD
 	TOML_EXPORTED_FREE_FUNCTION
 	parse_result TOML_CALLCONV parse_file(std::u8string_view file_path);
@@ -238,9 +238,9 @@ TOML_NAMESPACE_START
 	/// 						then this parameter can safely be left blank.
 	///
 	/// \returns	\conditional_return{With exceptions}
-	///				A toml::table.
+	///				A toml::table. Throws a toml::parse_error if parsing fails.
 	/// 			\conditional_return{Without exceptions}
-	///				A toml::parse_result.
+	///				A toml::parse_result. It contains a toml::parse_error if parsing fails.
 	TOML_NODISCARD
 	TOML_EXPORTED_FREE_FUNCTION
 	parse_result TOML_CALLCONV parse(std::string_view doc, std::wstring_view source_path);
@@ -267,9 +267,12 @@ TOML_NAMESPACE_START
 	/// 						then this parameter can safely be left blank.
 	///
 	/// \returns	\conditional_return{With exceptions}
-	///				A toml::table.
+	///				A toml::table. Throws a toml::parse_error if parsing fails.
 	/// 			\conditional_return{Without exceptions}
-	///				A toml::parse_result.
+	///				A toml::parse_result. It contains a toml::parse_error if parsing fails.
+	///
+	/// \remarks	The whole stream is one document, so it is read to its end. If #TOML_EXCEPTIONS is disabled, an
+	/// 			exception thrown by the stream is passed on to the caller.
 	TOML_NODISCARD
 	TOML_EXPORTED_FREE_FUNCTION
 	parse_result TOML_CALLCONV parse(std::istream & doc, std::wstring_view source_path);
@@ -288,9 +291,9 @@ TOML_NAMESPACE_START
 	/// \param 	file_path		The path of the file to parse. Its contents must be valid UTF-8.
 	///
 	/// \returns	\conditional_return{With exceptions}
-	///				A toml::table.
+	///				A toml::table. Throws a toml::parse_error if the file can't be read or parsed.
 	/// 			\conditional_return{Without exceptions}
-	///				A toml::parse_result.
+	///				A toml::parse_result. It contains a toml::parse_error if the file can't be read or parsed.
 	TOML_NODISCARD
 	TOML_EXPORTED_FREE_FUNCTION
 	parse_result TOML_CALLCONV parse_file(std::wstring_view file_path);
@@ -318,9 +321,9 @@ TOML_NAMESPACE_START
 	/// 						then this parameter can safely be left blank.
 	///
 	/// \returns	\conditional_return{With exceptions}
-	///				A toml::table.
+	///				A toml::table. Throws a toml::parse_error if parsing fails.
 	/// 			\conditional_return{Without exceptions}
-	///				A toml::parse_result.
+	///				A toml::parse_result. It contains a toml::parse_error if parsing fails.
 	TOML_NODISCARD
 	TOML_EXPORTED_FREE_FUNCTION
 	parse_result TOML_CALLCONV parse(std::u8string_view doc, std::wstring_view source_path);
@@ -347,9 +350,12 @@ TOML_NAMESPACE_START
 	/// 						then this parameter can safely be left blank.
 	///
 	/// \returns	\conditional_return{With exceptions}
-	///				A toml::table.
+	///				A toml::table. Throws a toml::parse_error if parsing fails.
 	/// 			\conditional_return{Without exceptions}
-	///				A toml::parse_result.
+	///				A toml::parse_result. It contains a toml::parse_error if parsing fails.
+	///
+	/// \remarks	The whole stream is one document, so it is read to its end. If #TOML_EXCEPTIONS is disabled, an
+	/// 			exception thrown by the stream is passed on to the caller.
 	TOML_NODISCARD
 	TOML_EXPORTED_FREE_FUNCTION
 	parse_result TOML_CALLCONV parse(std::istream & doc, std::string_view source_path = {});
@@ -374,9 +380,12 @@ TOML_NAMESPACE_START
 	/// 						then this parameter can safely be left blank.
 	///
 	/// \returns	\conditional_return{With exceptions}
-	///				A toml::table.
+	///				A toml::table. Throws a toml::parse_error if parsing fails.
 	/// 			\conditional_return{Without exceptions}
-	///				A toml::parse_result.
+	///				A toml::parse_result. It contains a toml::parse_error if parsing fails.
+	///
+	/// \remarks	The whole stream is one document, so it is read to its end. If #TOML_EXCEPTIONS is disabled, an
+	/// 			exception thrown by the stream is passed on to the caller.
 	TOML_NODISCARD
 	TOML_EXPORTED_FREE_FUNCTION
 	parse_result TOML_CALLCONV parse(std::istream & doc, std::string && source_path);
@@ -400,9 +409,12 @@ TOML_NAMESPACE_START
 	/// 						an empty path.
 	///
 	/// \returns	\conditional_return{With exceptions}
-	///				A toml::table.
+	///				A toml::table. Throws a toml::parse_error if parsing fails.
 	/// 			\conditional_return{Without exceptions}
-	///				A toml::parse_result.
+	///				A toml::parse_result. It contains a toml::parse_error if parsing fails.
+	///
+	/// \remarks	The whole stream is one document, so it is read to its end. If #TOML_EXCEPTIONS is disabled, an
+	/// 			exception thrown by the stream is passed on to the caller.
 	TOML_NODISCARD
 	TOML_ALWAYS_INLINE
 	parse_result parse(std::istream & doc, const char* source_path)
@@ -433,9 +445,9 @@ TOML_NAMESPACE_START
 		/// \param 	len	The string length.
 		///
 		/// \returns	\conditional_return{With exceptions}
-		///				A toml::table.
+		///				A toml::table. Throws a toml::parse_error if parsing fails.
 		/// 			\conditional_return{Without exceptions}
-		///				A toml::parse_result.
+		///				A toml::parse_result. It contains a toml::parse_error if parsing fails.
 		TOML_NODISCARD
 		TOML_ALWAYS_INLINE
 		parse_result operator""_toml(const char* str, size_t len)
@@ -462,9 +474,9 @@ TOML_NAMESPACE_START
 		/// \param 	len	The string length.
 		///
 		/// \returns	\conditional_return{With exceptions}
-		///				A toml::table.
+		///				A toml::table. Throws a toml::parse_error if parsing fails.
 		/// 			\conditional_return{Without exceptions}
-		///				A toml::parse_result.
+		///				A toml::parse_result. It contains a toml::parse_error if parsing fails.
 		TOML_NODISCARD
 		TOML_ALWAYS_INLINE
 		parse_result operator""_toml(const char8_t* str, size_t len)

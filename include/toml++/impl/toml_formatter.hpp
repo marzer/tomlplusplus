@@ -63,10 +63,19 @@ TOML_NAMESPACE_START
 		void print_inline(const toml::node&);
 
 		TOML_EXPORTED_MEMBER_FUNCTION
+		void print_inline(const toml::node&, bool in_one_line_array);
+
+		TOML_EXPORTED_MEMBER_FUNCTION
 		void print_inline(const toml::table&);
 
 		TOML_EXPORTED_MEMBER_FUNCTION
+		void print_inline(const toml::table&, bool in_one_line_array);
+
+		TOML_EXPORTED_MEMBER_FUNCTION
 		void print(const toml::array&);
+
+		TOML_EXPORTED_MEMBER_FUNCTION
+		void print(const toml::array&, bool in_one_line_array);
 
 		TOML_EXPORTED_MEMBER_FUNCTION
 		void print(const toml::table&);

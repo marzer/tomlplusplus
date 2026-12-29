@@ -4,7 +4,7 @@ on:
     push:
         branches-ignore:
             - "gh-pages"
-        paths:
+        paths: &paths
             - "**.h"
             - "**.hpp"
             - "**.cpp"
@@ -16,31 +16,18 @@ on:
             - "**.cmake"
             - "**.in"
             - "**/workflows/**.yaml"
+            - "**/.clang-tidy"
+            - "meson_options.txt"
             - "pyproject.toml"
+            - "symbols.txt"
             - "tests/sources.txt"
+            - "tools/requirements.txt"
             - "VERSION.txt"
             - "LICENSE"
-            - ".clang-tidy"
     pull_request:
         branches-ignore:
             - "gh-pages"
-        paths:
-            - "**.h"
-            - "**.hpp"
-            - "**.cpp"
-            - "**.cppm"
-            - "**.inl"
-            - "**.py"
-            - "**/meson.build"
-            - "**/CMakeLists.txt"
-            - "**.cmake"
-            - "**.in"
-            - "**/workflows/**.yaml"
-            - "pyproject.toml"
-            - "tests/sources.txt"
-            - "VERSION.txt"
-            - "LICENSE"
-            - ".clang-tidy"
+        paths: *paths
     workflow_dispatch:
 
 concurrency:
@@ -49,6 +36,9 @@ concurrency:
 
 permissions:
     contents: read
+
+env:
+    TOMLPLUSPLUS_REQUIRE_LOCALES: 1
 
 jobs:
     generated:
@@ -81,7 +71,7 @@ jobs:
                     git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
                     git add --all
                     git commit -m 'Regenerate derived files'
-                    git pull --rebase origin master
+                    # no rebase, since the release job tags this commit and the other jobs only test its parent
                     git push origin HEAD:master
                   fi
                   echo "sha=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
@@ -163,7 +153,7 @@ jobs:
                       args: "-DCMAKE_CXX_STANDARD=23 -Dtomlplusplus_BUILD_LIB=ON -DBUILD_SHARED_LIBS=ON"
                       modules: true
                       consumers: true
-                      check_symbols: true
+                      checkers: true
                       toml_test: true
                     - name: linux-clang-x64-coverage
                       compiler: "clang++"
@@ -211,9 +201,11 @@ jobs:
                   sudo apt -y install --no-install-recommends "libc++-$version-dev" "libc++abi-$version-dev" "clang-tools-$version" "llvm-$version"
                   echo "/usr/lib/llvm-$version/bin" >> "$GITHUB_PATH"
 
-            - name: Install check-symbols
-              if: matrix.check_symbols
-              run: pipx install check-symbols
+            - name: Install check-cmake and check-symbols
+              if: matrix.checkers
+              run: |
+                  pipx install check-cmake
+                  pipx install check-symbols
 
             - uses: actions/checkout@v7
 
@@ -238,6 +230,14 @@ jobs:
             - name: Test
               working-directory: build
               run: ctest --output-on-failure
+
+            # cmake leaves these tests out if it doesn't find the tools or gcc isn't the version symbols.txt is for
+            - name: Test that check-cmake and check-symbols ran
+              if: matrix.checkers
+              working-directory: build
+              run: |
+                  ctest --no-tests=error -R '^check-cmake$'
+                  ctest --no-tests=error -R '^check-symbols$'
 
             - name: Run toml-test
               if: matrix.toml_test
@@ -285,6 +285,10 @@ jobs:
                   read -ra flags <<< "$(PKG_CONFIG_PATH="$prefix/lib/pkgconfig:$prefix/share/pkgconfig" pkg-config --cflags --libs tomlplusplus)"
                   "$CXX" -std=c++17 tests/consumer/main.cpp "${flags[@]}" -o "$RUNNER_TEMP/pkg-config-consumer"
                   LD_LIBRARY_PATH="$prefix/lib" "$RUNNER_TEMP/pkg-config-consumer"
+
+            - name: Compile the module without the parser
+              if: matrix.modules && matrix.compiler == 'clang++'
+              run: clang++ -std=c++20 -DTOML_ENABLE_PARSER=0 -Iinclude --precompile src/modules/tomlplusplus.cppm -o /dev/null
 
             - name: Report regenerated files
               run: git status --short
@@ -344,6 +348,14 @@ jobs:
               working-directory: build
               run: ctest --output-on-failure
 
+            - name: Test an installed library without exceptions
+              run: |
+                  cmake -S . -B "$RUNNER_TEMP/library" -G Ninja -DCMAKE_INSTALL_PREFIX="$RUNNER_TEMP/prefix" -Dtomlplusplus_BUILD_LIB=ON -Dtomlplusplus_EXCEPTIONS=OFF
+                  cmake --build "$RUNNER_TEMP/library" --target install
+                  cmake -S tests/consumer -B "$RUNNER_TEMP/consumer" -G Ninja -DCMAKE_PREFIX_PATH="$RUNNER_TEMP/prefix"
+                  cmake --build "$RUNNER_TEMP/consumer"
+                  "$RUNNER_TEMP/consumer/consumer"
+
     linux-clang-x64-meson:
         runs-on: ubuntu-latest
 
@@ -358,7 +370,7 @@ jobs:
             - name: Install base dependencies
               run: |
                   sudo apt -y update
-                  sudo apt -y install --no-install-recommends ninja-build locales-all
+                  sudo apt -y install --no-install-recommends ninja-build locales-all pkg-config
 
             - uses: actions/checkout@v7
 
@@ -381,6 +393,23 @@ jobs:
 
             - name: Test
               run: meson test -C build --verbose
+
+            - name: Test the installed packages
+              run: |
+                  for build_lib in false true; do
+                    dir="$RUNNER_TEMP/build_lib_$build_lib"
+                    prefix="$dir/prefix"
+                    args=(--includedir "$dir/include")
+                    if [ "$build_lib" = true ]; then args=(-Dcpp_eh=none); fi
+                    meson setup "$dir/build" --prefix "$prefix" --libdir lib -Dbuild_lib="$build_lib" "${args[@]}"
+                    meson install -C "$dir/build"
+                    cmake -S tests/consumer -B "$dir/consumer" -G Ninja -DCMAKE_PREFIX_PATH="$prefix"
+                    cmake --build "$dir/consumer"
+                    "$dir/consumer/consumer"
+                    read -ra flags <<< "$(PKG_CONFIG_PATH="$prefix/lib/pkgconfig:$prefix/share/pkgconfig" pkg-config --cflags --libs tomlplusplus)"
+                    "$CXX" -std=c++17 tests/consumer/main.cpp "${flags[@]}" -o "$dir/pkg-config-consumer"
+                    LD_LIBRARY_PATH="$prefix/lib" "$dir/pkg-config-consumer"
+                  done
 
             - name: Report regenerated files
               run: git status --short
@@ -513,6 +542,15 @@ jobs:
 
             - name: Test
               run: meson test -C build --verbose
+
+            - name: Test the installed shared library
+              run: >-
+                  meson setup "%RUNNER_TEMP%\shared" --vsenv --prefix="%RUNNER_TEMP%\prefix" --libdir=lib -Dbuild_lib=true
+                  && meson install -C "%RUNNER_TEMP%\shared"
+                  && cmake -S tests/consumer -B "%RUNNER_TEMP%\consumer" -G Ninja -DCMAKE_CXX_COMPILER=cl -DCMAKE_BUILD_TYPE=Release -DCMAKE_PREFIX_PATH="%RUNNER_TEMP%\prefix"
+                  && cmake --build "%RUNNER_TEMP%\consumer"
+                  && set "PATH=%RUNNER_TEMP%\prefix\bin;%PATH%"
+                  && "%RUNNER_TEMP%\consumer\consumer"
 
             - name: Report regenerated files
               run: git status --short

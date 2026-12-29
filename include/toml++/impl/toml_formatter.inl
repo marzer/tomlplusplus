@@ -23,44 +23,26 @@
 
 TOML_ANON_NAMESPACE_START
 {
-	// counts a float that has at most eight decimals, since printing one to count it costs as much as printing it.
-	// returns zero for any other float
 	TOML_INTERNAL_LINKAGE
-	size_t toml_formatter_count_short_float_columns(double val) noexcept
+	constexpr size_t toml_formatter_line_wrap_columns = 120u;
+
+	// the most columns that a float of this size can take
+	TOML_CONST_GETTER
+	TOML_INTERNAL_LINKAGE
+	size_t toml_formatter_max_float_columns(double val, bool relaxed_precision) noexcept
 	{
-		static constexpr double scale		 = 1e8;
-		static constexpr size_t max_decimals = 8u;
+		if (relaxed_precision)
+			return 13u; // "-1.79769e+308"
 
-		const bool negative	   = impl::signbit(val);
-		const double magnitude = negative ? -val : val;
-
-		// below 1e7 only one text with this many decimals reads back as the value; below 1e-4 the exponent form prints
-		if (!(magnitude < 1e7) || (magnitude < fixed_form_min && magnitude > 0.0))
-			return {};
-
-		const double scaled = magnitude * scale;
-		auto digits			= static_cast<uint64_t>(scaled);
-		if (static_cast<double>(digits) != scaled || static_cast<double>(digits) / scale != magnitude)
-			return {};
-
-		size_t decimals = max_decimals;
-		for (; decimals > 1u && digits % 10u == 0u; digits /= 10u)
-			decimals--;
-		for (size_t i = 0; i < decimals; i++)
-			digits /= 10u;
-
-		size_t weight = (negative ? 2u : 1u) + decimals; // "-" and "."
-		do
-		{
-			weight++;
-			digits /= 10u;
-		}
-		while (digits);
-		return weight;
+		const double magnitude = val < 0.0 ? -val : val;
+		if (magnitude >= 0.1 && magnitude < fixed_form_max)
+			return 20u; // "-0.10000000000000002"
+		return 24u;		// "-1.7976931348623157e+308"
 	}
 
+	// given approximated, a float that can only be counted by printing it counts as its longest text, and sets the flag
 	TOML_INTERNAL_LINKAGE
-	size_t toml_formatter_count_inline_columns(const node& n, size_t line_wrap_cols, format_flags flags) noexcept
+	size_t toml_formatter_count_inline_columns(const node& n, format_flags flags, bool* approximated) noexcept
 	{
 		switch (n.type())
 		{
@@ -73,8 +55,8 @@ TOML_ANON_NAMESPACE_START
 				for (auto&& [k, v] : tbl)
 				{
 					// +  ", "
-					weight += k.length() + toml_formatter_count_inline_columns(v, line_wrap_cols, flags) + 2u;
-					if (weight >= line_wrap_cols)
+					weight += k.length() + toml_formatter_count_inline_columns(v, flags, approximated) + 2u;
+					if (weight >= toml_formatter_line_wrap_columns)
 						break;
 				}
 				return weight;
@@ -88,8 +70,8 @@ TOML_ANON_NAMESPACE_START
 				size_t weight = 3u; // "[ ]"
 				for (auto& elem : arr)
 				{
-					weight += toml_formatter_count_inline_columns(elem, line_wrap_cols, flags) + 2u; // +  ", "
-					if (weight >= line_wrap_cols)
+					weight += toml_formatter_count_inline_columns(elem, flags, approximated) + 2u; // +  ", "
+					if (weight >= toml_formatter_line_wrap_columns)
 						break;
 				}
 				return weight;
@@ -103,24 +85,10 @@ TOML_ANON_NAMESPACE_START
 
 			case node_type::integer:
 			{
-				auto& integer  = static_cast<const value<int64_t>&>(n);
-				const auto val = integer.get();
-
-				const auto format = TOML_ANON_NAMESPACE::printed_integer_format(val, integer.flags(), flags);
-				if (const auto digit_bits = TOML_ANON_NAMESPACE::bits_per_digit(format))
-				{
-					size_t weight = 3u; // "0x" and the first digit
-					for (auto rest = static_cast<uint64_t>(val) >> digit_bits; rest; rest >>= digit_bits)
-						weight++;
-					return weight;
-				}
-
-				size_t weight  = val < 0 ? 2u : 1u; // "-" and the first digit
-				auto magnitude = static_cast<uint64_t>(val);
-				if (val < 0)
-					magnitude = 0u - magnitude;
-				for (; magnitude >= 10u; magnitude /= 10u)
-					weight++;
+				size_t weight = {};
+				TOML_ANON_NAMESPACE::for_each_integer_char(static_cast<const value<int64_t>&>(n),
+														   flags,
+														   [&](char) noexcept { weight++; });
 				return weight;
 			}
 
@@ -131,10 +99,10 @@ TOML_ANON_NAMESPACE_START
 					return cls == impl::fp_class::neg_inf ? 4u : 3u; // "-inf", or "inf" and "nan"
 
 				const bool relaxed_floats = !!(flags & format_flags::relaxed_float_precision);
-				if (!relaxed_floats)
+				if (approximated && (relaxed_floats || !short_decimal(val < 0.0 ? -val : val)))
 				{
-					if (const auto columns = toml_formatter_count_short_float_columns(val))
-						return columns;
+					*approximated = true;
+					return toml_formatter_max_float_columns(val, relaxed_floats);
 				}
 
 				char buf[32];
@@ -197,20 +165,19 @@ TOML_ANON_NAMESPACE_START
 	};
 
 	TOML_INTERNAL_LINKAGE
-	bool toml_formatter_is_sub_table(const node& n) noexcept
+	bool toml_formatter_is_sub_table(const node& n, node_type type) noexcept
 	{
-		const auto tbl = n.as_table();
-		return tbl && !tbl->is_inline();
+		return type == node_type::table && !static_cast<const table&>(n).is_inline();
 	}
 
 	TOML_INTERNAL_LINKAGE
-	bool toml_formatter_is_table_array(const node& n) noexcept
+	bool toml_formatter_is_table_array(const node& n, node_type type) noexcept
 	{
-		const auto arr = n.as_array();
-		if (!arr || !arr->is_array_of_tables())
+		if (type != node_type::array)
 			return false;
 
-		return !static_cast<const table&>((*arr)[0]).is_inline();
+		auto& arr = static_cast<const array&>(n);
+		return arr.is_array_of_tables() && !static_cast<const table&>(arr[0]).is_inline();
 	}
 
 	TOML_INTERNAL_LINKAGE
@@ -218,19 +185,29 @@ TOML_ANON_NAMESPACE_START
 	{
 		for (auto&& [_, v] : tbl)
 		{
-			if (!toml_formatter_is_sub_table(v) && !toml_formatter_is_table_array(v))
+			const auto type = v.type();
+			if (!toml_formatter_is_sub_table(v, type) && !toml_formatter_is_table_array(v, type))
 				return false;
 		}
 		return !tbl.empty();
 	}
 
 	TOML_INTERNAL_LINKAGE
-	bool toml_formatter_forces_multiline(const node& n,
-										 size_t line_wrap_cols,
-										 size_t starting_column_bias,
-										 format_flags flags) noexcept
+	bool toml_formatter_forces_multiline(const array& arr, size_t starting_column_bias, format_flags flags) noexcept
 	{
-		return (toml_formatter_count_inline_columns(n, line_wrap_cols, flags) + starting_column_bias) >= line_wrap_cols;
+		const auto too_long = [&](bool* approximated) noexcept
+		{
+			return (toml_formatter_count_inline_columns(arr, flags, approximated) + starting_column_bias)
+				>= toml_formatter_line_wrap_columns;
+		};
+
+		// six full-precision floats rarely fit, so an approximate count would only add to the exact one
+		static constexpr size_t max_approximated_elements = 5u;
+		if (arr.size() > max_approximated_elements)
+			return too_long(nullptr);
+
+		bool approximated = {};
+		return too_long(&approximated) && (!approximated || too_long(nullptr));
 	}
 }
 TOML_ANON_NAMESPACE_END;
@@ -266,18 +243,30 @@ TOML_NAMESPACE_START
 	TOML_EXTERNAL_LINKAGE
 	void toml_formatter::print_inline(const node& n)
 	{
+		print_inline(n, false);
+	}
+
+	TOML_EXTERNAL_LINKAGE
+	void toml_formatter::print_inline(const node& n, bool in_one_line_array)
+	{
 		const auto type = n.type();
 		TOML_ASSUME(type != node_type::none);
 		switch (type)
 		{
-			case node_type::table: print_inline(static_cast<const table&>(n)); break;
-			case node_type::array: print(static_cast<const array&>(n)); break;
+			case node_type::table: print_inline(static_cast<const table&>(n), in_one_line_array); break;
+			case node_type::array: print(static_cast<const array&>(n), in_one_line_array); break;
 			default: print_value(n, type);
 		}
 	}
 
 	TOML_EXTERNAL_LINKAGE
 	void toml_formatter::print_inline(const table& tbl)
+	{
+		print_inline(tbl, false);
+	}
+
+	TOML_EXTERNAL_LINKAGE
+	void toml_formatter::print_inline(const table& tbl, bool in_one_line_array)
 	{
 		if (tbl.empty())
 		{
@@ -296,7 +285,7 @@ TOML_NAMESPACE_START
 
 			print(k);
 			print_equals();
-			print_inline(v);
+			print_inline(v, in_one_line_array);
 		}
 
 		print_unformatted(" }"sv);
@@ -305,21 +294,26 @@ TOML_NAMESPACE_START
 	TOML_EXTERNAL_LINKAGE
 	void toml_formatter::print(const array& arr)
 	{
+		print(arr, false);
+	}
+
+	TOML_EXTERNAL_LINKAGE
+	void toml_formatter::print(const array& arr, bool in_one_line_array)
+	{
 		if (arr.empty())
 		{
 			print_unformatted("[]"sv);
 			return;
 		}
 
-		static constexpr size_t line_wrap_columns = 120u;
-
+		// an array inside one that fits on a line is shorter and has the same indent, so it fits too
 		const auto original_indent = indent();
-		const auto multiline	   = force_multi_line_arrays()
-								  || TOML_ANON_NAMESPACE::toml_formatter_forces_multiline(
-										 arr,
-										 line_wrap_columns,
-										 indent_columns() * static_cast<size_t>(original_indent < 0 ? 0 : original_indent),
-										 effective_flags());
+		const auto multiline	   = !in_one_line_array
+								  && (force_multi_line_arrays()
+									  || TOML_ANON_NAMESPACE::toml_formatter_forces_multiline(
+										  arr,
+										  indent_columns() * static_cast<size_t>(original_indent < 0 ? 0 : original_indent),
+										  effective_flags()));
 
 		print_unformatted('[');
 
@@ -350,7 +344,7 @@ TOML_NAMESPACE_START
 				print_indent();
 			}
 
-			print_inline(v);
+			print_inline(v, !multiline);
 		}
 		if (multiline)
 		{
@@ -374,12 +368,13 @@ TOML_NAMESPACE_START
 		// values, arrays, and inline tables/table arrays
 		for (auto&& [k, v] : tbl)
 		{
-			if (TOML_ANON_NAMESPACE::toml_formatter_is_sub_table(v))
+			const auto type = v.type();
+			if (TOML_ANON_NAMESPACE::toml_formatter_is_sub_table(v, type))
 			{
 				sub_tables++;
 				continue;
 			}
-			if (TOML_ANON_NAMESPACE::toml_formatter_is_table_array(v))
+			if (TOML_ANON_NAMESPACE::toml_formatter_is_table_array(v, type))
 			{
 				table_arrays++;
 				continue;
@@ -390,7 +385,10 @@ TOML_NAMESPACE_START
 			print_indent();
 			print(k);
 			print_equals();
-			print_inline(v);
+			if (type > node_type::array)
+				print_value(v, type);
+			else
+				print_inline(v);
 		}
 
 		// non-inline tables
@@ -398,7 +396,7 @@ TOML_NAMESPACE_START
 		{
 			for (auto&& [k, v] : tbl)
 			{
-				if (TOML_ANON_NAMESPACE::toml_formatter_is_sub_table(v))
+				if (TOML_ANON_NAMESPACE::toml_formatter_is_sub_table(v, v.type()))
 					print_sub_table(k, static_cast<const table&>(v));
 			}
 		}
@@ -408,7 +406,7 @@ TOML_NAMESPACE_START
 		{
 			for (auto&& [k, v] : tbl)
 			{
-				if (TOML_ANON_NAMESPACE::toml_formatter_is_table_array(v))
+				if (TOML_ANON_NAMESPACE::toml_formatter_is_table_array(v, v.type()))
 					print_table_array(k, static_cast<const array&>(v));
 			}
 		}

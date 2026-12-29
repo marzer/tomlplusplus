@@ -34,6 +34,15 @@ TOML_NAMESPACE_START
 		std::string key_;
 		source_region source_{};
 
+		// the keys of a table mostly differ in the first character, and comparing it first saves a call to memcmp
+		TOML_PURE_GETTER
+		static bool is_less(std::string_view lhs, std::string_view rhs) noexcept
+		{
+			if (!lhs.empty() && !rhs.empty() && lhs[0] != rhs[0])
+				return static_cast<unsigned char>(lhs[0]) < static_cast<unsigned char>(rhs[0]);
+			return lhs < rhs;
+		}
+
 	  public:
 		/// \brief	Default constructor.
 		TOML_NODISCARD_CTOR
@@ -177,7 +186,7 @@ TOML_NAMESPACE_START
 		TOML_PURE_INLINE_GETTER
 		friend bool operator<(const key& lhs, const key& rhs) noexcept
 		{
-			return lhs.key_ < rhs.key_;
+			return is_less(lhs.key_, rhs.key_);
 		}
 
 		/// \brief	Returns true if `lhs.str() <= rhs.str()`.
@@ -219,7 +228,7 @@ TOML_NAMESPACE_START
 		TOML_PURE_INLINE_GETTER
 		friend bool operator<(const key& lhs, std::string_view rhs) noexcept
 		{
-			return lhs.key_ < rhs;
+			return is_less(lhs.key_, rhs);
 		}
 
 		/// \brief	Returns true if `lhs.str() <= rhs`.
@@ -261,7 +270,7 @@ TOML_NAMESPACE_START
 		TOML_PURE_INLINE_GETTER
 		friend bool operator<(std::string_view lhs, const key& rhs) noexcept
 		{
-			return lhs < rhs.key_;
+			return is_less(lhs, rhs.key_);
 		}
 
 		/// \brief	Returns true if `lhs <= rhs.str()`.
