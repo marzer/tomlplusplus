@@ -9,6 +9,7 @@
 - Fixed `value<std::string>` not comparing with wide and `char8_t` strings
 - Fixed `toml::inserter` failing to compile in repeated inserts (#350) (@edengilbertus)
 - Fixed wrong results when comparing values with 64-bit integers (#351) (@edengilbertus)
+- Fixed floats above the `int64_t` range not converting to `uint64_t`
 
 ## v3.5.2
 
