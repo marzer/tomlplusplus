@@ -7363,6 +7363,19 @@ TOML_NAMESPACE_START
 			return elems_.begin() + (pos - elems_.cbegin());
 		}
 
+		// making a node from the array itself empties the array, so insertion positions are kept as indices
+		TOML_NODISCARD
+		size_t index_of(const_vector_iterator pos) const noexcept
+		{
+			return static_cast<size_t>(pos - elems_.cbegin());
+		}
+
+		TOML_NODISCARD
+		const_vector_iterator position_of(size_t index) const noexcept
+		{
+			return elems_.cbegin() + static_cast<ptrdiff_t>(impl::min(index, elems_.size()));
+		}
+
 		TOML_NODISCARD
 		vector_iterator insert_range_at(const_vector_iterator pos, vector_type&& new_elems)
 		{
@@ -7985,8 +7998,9 @@ TOML_NAMESPACE_START
 			if (impl::is_null_node_view(val))
 				return end();
 
-			return iterator{ insert_at(const_vector_iterator{ pos },
-									   impl::make_node(static_cast<ElemType&&>(val), flags)) };
+			const auto index = index_of(const_vector_iterator{ pos });
+			auto new_elem	 = impl::make_node(static_cast<ElemType&&>(val), flags);
+			return iterator{ insert_at(position_of(index), std::move(new_elem)) };
 		}
 
 		template <typename ElemType>
@@ -8003,12 +8017,13 @@ TOML_NAMESPACE_START
 			if (count == 1u)
 				return insert(pos, static_cast<ElemType&&>(val), flags);
 
+			const auto index = index_of(const_vector_iterator{ pos });
 			vector_type new_elems;
 			new_elems.reserve(count);
 			for (size_t i = 1u; i < count; i++)
 				new_elems.push_back(impl::make_node(val, flags));
 			new_elems.push_back(impl::make_node(static_cast<ElemType&&>(val), flags));
-			return iterator{ insert_range_at(const_vector_iterator{ pos }, std::move(new_elems)) };
+			return iterator{ insert_range_at(position_of(index), std::move(new_elems)) };
 		}
 
 		TOML_CONSTRAINED_TEMPLATE(!std::is_integral_v<Iter>, typename Iter)
@@ -8049,9 +8064,9 @@ TOML_NAMESPACE_START
 				impl::is_native<type> || impl::is_one_of<type, table, array>,
 				"The template type argument of array::emplace() must be one of:" TOML_SA_UNWRAPPED_NODE_TYPE_LIST);
 
-			return iterator{ insert_at(
-				const_vector_iterator{ pos },
-				impl::node_ptr{ impl::make_emplaced_node<ElemType>(static_cast<Args&&>(args)...) }) };
+			const auto index = index_of(const_vector_iterator{ pos });
+			auto new_elem	 = impl::node_ptr{ impl::make_emplaced_node<ElemType>(static_cast<Args&&>(args)...) };
+			return iterator{ insert_at(position_of(index), std::move(new_elem)) };
 		}
 
 		template <typename ElemType>
@@ -8062,8 +8077,13 @@ TOML_NAMESPACE_START
 			if (impl::is_null_node_view(val))
 				return end();
 
-			const auto it = to_vector_iterator(const_vector_iterator{ pos });
-			*it			  = impl::make_node(static_cast<ElemType&&>(val), flags);
+			const auto index = index_of(const_vector_iterator{ pos });
+			auto new_elem	 = impl::make_node(static_cast<ElemType&&>(val), flags);
+			if TOML_UNLIKELY(index >= elems_.size())
+				return iterator{ insert_at(elems_.cend(), std::move(new_elem)) };
+
+			const auto it = to_vector_iterator(position_of(index));
+			*it			  = std::move(new_elem);
 			return iterator{ it };
 		}
 

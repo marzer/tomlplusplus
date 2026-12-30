@@ -195,6 +195,48 @@ TEST_CASE("arrays - assignment between an array and its descendants")
 	}
 }
 
+TEST_CASE("arrays - inserting an array into itself")
+{
+	const array original{ 1, "two", array{ 3 } };
+	array arr{ original };
+
+	SECTION("insert at the beginning")
+	{
+		arr.insert(arr.cbegin(), std::move(arr));
+		CHECK(arr == array{ inserter{ original } });
+	}
+
+	SECTION("insert at the end")
+	{
+		arr.insert(arr.cend(), std::move(arr));
+		CHECK(arr == array{ inserter{ original } });
+	}
+
+	SECTION("insert several copies")
+	{
+		arr.insert(arr.cbegin(), 2, std::move(arr));
+		CHECK(arr == array{ original, original });
+	}
+
+	SECTION("emplace")
+	{
+		arr.emplace<array>(arr.cbegin(), std::move(arr));
+		CHECK(arr == array{ inserter{ original } });
+	}
+
+	SECTION("replace")
+	{
+		arr.replace(arr.cbegin(), std::move(arr));
+		CHECK(arr == array{ inserter{ original } });
+	}
+
+	SECTION("resize")
+	{
+		arr.resize(5, std::move(arr));
+		CHECK(arr == array{ original, original });
+	}
+}
+
 TEST_CASE("arrays - construction")
 {
 	SECTION("default")
