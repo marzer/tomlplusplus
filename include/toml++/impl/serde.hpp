@@ -27,8 +27,6 @@ TOML_IMPL_NAMESPACE_START
 	{};
 	struct reflectable_
 	{};
-	struct allow_private_
-	{};
 }
 TOML_IMPL_NAMESPACE_END;
 /// \endcond
@@ -56,18 +54,6 @@ TOML_NAMESPACE_START
 	/// \warning Deserializing into private members writes them directly, bypassing constructors and setters.
 	/// \availability This is only available when #TOML_ENABLE_REFLECTION is enabled.
 	inline constexpr impl::reflectable_ reflectable;
-
-	/// \brief	Tag granting a single (de)serialization call access to a type's private members.
-	/// \detail	Use this for a type that cannot be annotated with #toml::reflectable, such as one from another
-	///			library. \cpp
-	/// toml::table t = toml::serialize(widget, toml::allow_private);
-	/// auto back = t.deserialize<third_party::Widget>(toml::allow_private);
-	/// \ecpp
-	/// \remark	The tag applies to the type named in the call. A nested or flattened member is still read and written
-	///			through its public members, unless its own type is #toml::reflectable.
-	/// \warning Deserializing into private members writes them directly, bypassing constructors and setters.
-	/// \availability This is only available when #TOML_ENABLE_REFLECTION is enabled.
-	inline constexpr impl::allow_private_ allow_private;
 
 	/// \brief	Annotation overriding the TOML key used for a data member.
 	/// \detail	\cpp
@@ -518,42 +504,27 @@ TOML_NAMESPACE_START
 	/// // y = 4
 	/// \ecpp
 	///
+	/// \tparam AllowPrivate When `true`, reads the type's private members too, without requiring a
+	///			#toml::reflectable annotation. Use it for a type from another library. The private members of a
+	///			nested or flattened member are still skipped, unless that member's own type is #toml::reflectable.
+	///			\cpp
+	/// toml::table t = toml::serialize<third_party::Widget, true>(widget);
+	/// \ecpp
+	///			\warning Reading private members bypasses the type's encapsulation.
+	///
 	/// \availability This is only available when #TOML_ENABLE_REFLECTION is enabled.
-	template <typename T>
+	template <typename T, bool AllowPrivate>
 	TOML_NODISCARD
 	table serialize(const T& obj)
 	{
 		static_assert(impl::is_serde_struct<T>, "toml::serialize requires a struct or class type");
-		return impl::serde_struct_to_table(obj);
+		return impl::serde_struct_to_table<T, AllowPrivate>(obj);
 	}
 
-	/// \brief	Serializes an object into a #toml::table, reading its private members too.
-	///
-	/// \detail	For a type that cannot be annotated with #toml::reflectable, such as one from another library. \cpp
-	/// toml::table t = toml::serialize(widget, toml::allow_private);
-	/// \ecpp
-	///
-	/// \see #toml::allow_private
-	///
-	/// \availability This is only available when #TOML_ENABLE_REFLECTION is enabled.
-	template <typename T>
-	TOML_NODISCARD
-	table serialize(const T& obj, impl::allow_private_)
-	{
-		static_assert(impl::is_serde_struct<T>, "toml::serialize requires a struct or class type");
-		return impl::serde_struct_to_table<T, true>(obj);
-	}
-
-	template <typename T>
+	template <typename T, bool AllowPrivate>
 	auto table::deserialize() const
 	{
-		return impl::serde_deserialize<T, false>(*this);
-	}
-
-	template <typename T>
-	auto table::deserialize(impl::allow_private_) const
-	{
-		return impl::serde_deserialize<T, true>(*this);
+		return impl::serde_deserialize<T, AllowPrivate>(*this);
 	}
 }
 TOML_NAMESPACE_END;

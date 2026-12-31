@@ -1709,7 +1709,7 @@ TOML_NAMESPACE_START
 	class yaml_formatter;
 
 #if TOML_ENABLE_REFLECTION
-	template <typename T>
+	template <typename T, bool AllowPrivate = false>
 	table serialize(const T&);
 #endif
 
@@ -1726,10 +1726,6 @@ TOML_NAMESPACE_END;
 TOML_IMPL_NAMESPACE_START
 {
 	using node_ptr = std::unique_ptr<node>;
-
-#if TOML_ENABLE_REFLECTION || TOML_INTELLISENSE
-	struct allow_private_;
-#endif
 
 	TOML_ABI_NAMESPACE_BOOL(TOML_EXCEPTIONS, impl_ex, impl_noex);
 	class parser;
@@ -8955,13 +8951,9 @@ TOML_NAMESPACE_START
 
 		//
 		// defined out-of-line in serde.hpp (included after this header), where serde_result is visible.
-		template <typename T>
+		template <typename T, bool AllowPrivate = false>
 		TOML_NODISCARD
 		auto deserialize() const;
-
-		template <typename T>
-		TOML_NODISCARD
-		auto deserialize(impl::allow_private_) const;
 
 #endif // TOML_ENABLE_REFLECTION
 
@@ -10907,8 +10899,6 @@ TOML_IMPL_NAMESPACE_START
 	{};
 	struct reflectable_
 	{};
-	struct allow_private_
-	{};
 }
 TOML_IMPL_NAMESPACE_END;
 
@@ -10919,8 +10909,6 @@ TOML_NAMESPACE_START
 	inline constexpr impl::flatten_ flatten;
 
 	inline constexpr impl::reflectable_ reflectable;
-
-	inline constexpr impl::allow_private_ allow_private;
 
 	template <size_t N>
 	struct rename
@@ -11342,32 +11330,18 @@ TOML_IMPL_NAMESPACE_END;
 
 TOML_NAMESPACE_START
 {
-	template <typename T>
+	template <typename T, bool AllowPrivate>
 	TOML_NODISCARD
 	table serialize(const T& obj)
 	{
 		static_assert(impl::is_serde_struct<T>, "toml::serialize requires a struct or class type");
-		return impl::serde_struct_to_table(obj);
+		return impl::serde_struct_to_table<T, AllowPrivate>(obj);
 	}
 
-	template <typename T>
-	TOML_NODISCARD
-	table serialize(const T& obj, impl::allow_private_)
-	{
-		static_assert(impl::is_serde_struct<T>, "toml::serialize requires a struct or class type");
-		return impl::serde_struct_to_table<T, true>(obj);
-	}
-
-	template <typename T>
+	template <typename T, bool AllowPrivate>
 	auto table::deserialize() const
 	{
-		return impl::serde_deserialize<T, false>(*this);
-	}
-
-	template <typename T>
-	auto table::deserialize(impl::allow_private_) const
-	{
-		return impl::serde_deserialize<T, true>(*this);
+		return impl::serde_deserialize<T, AllowPrivate>(*this);
 	}
 }
 TOML_NAMESPACE_END;

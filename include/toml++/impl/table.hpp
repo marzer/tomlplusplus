@@ -975,6 +975,12 @@ TOML_NAMESPACE_START
 		/// auto pt = toml::parse("x = 3\ny = 4").deserialize<Point>();
 		/// \ecpp
 		///
+		/// \tparam AllowPrivate When `true`, writes the type's private members too, without requiring a
+		///			#toml::reflectable annotation. Use it for a type from another library. \cpp
+		/// auto obj = tbl.deserialize<third_party::Widget, true>();
+		/// \ecpp
+		///			\warning Writing private members writes them directly, bypassing constructors and setters.
+		///
 		/// \throws	toml::deserialization_error	A required member was missing or had the wrong type (when exceptions
 		///								are enabled).
 		/// \returns When exceptions are enabled, the deserialized `T`. When they are disabled, a
@@ -983,27 +989,9 @@ TOML_NAMESPACE_START
 		/// \availability This is only available when #TOML_ENABLE_REFLECTION is enabled.
 		//
 		// defined out-of-line in serde.hpp (included after this header), where serde_result is visible.
-		template <typename T>
+		template <typename T, bool AllowPrivate = false>
 		TOML_NODISCARD
 		auto deserialize() const;
-
-		/// \brief	Deserializes this table into an object of type `T`, writing its private members too.
-		///
-		/// \detail	For a type that cannot be annotated with #toml::reflectable, such as one from another library. \cpp
-		/// auto obj = tbl.deserialize<third_party::Widget>(toml::allow_private);
-		/// \ecpp
-		///
-		/// \throws	toml::deserialization_error	A required member was missing or had the wrong type (when exceptions
-		///								are enabled).
-		/// \returns When exceptions are enabled, the deserialized `T`. When they are disabled, a
-		///			#toml::serde_result<T> holding either the value or a #toml::deserialization_error.
-		///
-		/// \see #toml::allow_private
-		///
-		/// \availability This is only available when #TOML_ENABLE_REFLECTION is enabled.
-		template <typename T>
-		TOML_NODISCARD
-		auto deserialize(impl::allow_private_) const;
 
 		/// @}
 

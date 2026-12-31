@@ -146,25 +146,25 @@ namespace
 	};
 
 	// unwraps the serde_result that deserialize() returns when exceptions are off
-	template <typename T, typename... Tag>
-	T deserialize(const toml::table& tbl, Tag... tag)
+	template <typename T, bool AllowPrivate = false>
+	T deserialize(const toml::table& tbl)
 	{
 #if TOML_EXCEPTIONS
-		return tbl.deserialize<T>(tag...);
+		return tbl.deserialize<T, AllowPrivate>();
 #else
-		auto res = tbl.deserialize<T>(tag...);
+		auto res = tbl.deserialize<T, AllowPrivate>();
 		REQUIRE(res);
 		return std::move(res.value());
 #endif
 	}
 
-	template <typename T, typename... Tag>
-	void deserialize_should_fail(const toml::table& tbl, std::string_view key, std::string_view description, Tag... tag)
+	template <typename T, bool AllowPrivate = false>
+	void deserialize_should_fail(const toml::table& tbl, std::string_view key, std::string_view description)
 	{
 #if TOML_EXCEPTIONS
 		try
 		{
-			(void)tbl.deserialize<T>(tag...);
+			(void)tbl.deserialize<T, AllowPrivate>();
 			FORCE_FAIL("expected deserialization_error");
 		}
 		catch (const toml::deserialization_error& e)
@@ -173,7 +173,7 @@ namespace
 			CHECK(e.description() == description);
 		}
 #else
-		const auto res = tbl.deserialize<T>(tag...);
+		const auto res = tbl.deserialize<T, AllowPrivate>();
 		REQUIRE(!res);
 		CHECK(!res.has_value());
 		CHECK(res.error().key() == key);
@@ -288,34 +288,33 @@ TEST_CASE("serde - unannotated type exposes only public members")
 	CHECK(back.getClearance() == 0);
 }
 
-TEST_CASE("serde - allow_private reaches private members of an unannotated type")
+TEST_CASE("serde - AllowPrivate reaches private members of an unannotated type")
 {
-	const auto t = toml::serialize(Stranger{ 7, "fox", 3 }, toml::allow_private);
+	const auto t = toml::serialize<Stranger, true>(Stranger{ 7, "fox", 3 });
 	CHECK(t.size() == 3);
 	CHECK(t["id"].value<int>() == 7);
 	CHECK(t["codename"].value<std::string>() == "fox");
 	CHECK(t["clearance"].value<int>() == 3);
 
-	const auto back = deserialize<Stranger>(t, toml::allow_private);
+	const auto back = deserialize<Stranger, true>(t);
 	CHECK(back.id == 7);
 	CHECK(back.getCodename() == "fox");
 	CHECK(back.getClearance() == 3);
 }
 
-TEST_CASE("serde - allow_private does not extend to nested members")
+TEST_CASE("serde - AllowPrivate does not extend to nested members")
 {
-	const auto t = toml::serialize(HoldsStranger{ 1, Stranger{ 7, "fox", 3 } }, toml::allow_private);
+	const auto t = toml::serialize<HoldsStranger, true>(HoldsStranger{ 1, Stranger{ 7, "fox", 3 } });
 	REQUIRE(t["inner"].is_table());
 	CHECK(t["inner"].as_table()->size() == 1);
 	CHECK(t["inner"]["id"].value<int>() == 7);
 }
 
-TEST_CASE("serde - allow_private reports a missing private member")
+TEST_CASE("serde - AllowPrivate reports a missing private member")
 {
-	deserialize_should_fail<Stranger>(toml::table{ { "id", 7 }, { "codename", "fox" } },
-									  "clearance",
-									  "missing required key",
-									  toml::allow_private);
+	deserialize_should_fail<Stranger, true>(toml::table{ { "id", 7 }, { "codename", "fox" } },
+											"clearance",
+											"missing required key");
 }
 
 TEST_CASE("serde - enums map to enumerator names")

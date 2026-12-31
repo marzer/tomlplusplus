@@ -111,7 +111,7 @@ TOML_NAMESPACE_START
 	class yaml_formatter;
 
 #if TOML_ENABLE_REFLECTION
-	template <typename T>
+	template <typename T, bool AllowPrivate = false>
 	table serialize(const T&);
 #endif
 
@@ -128,10 +128,6 @@ TOML_NAMESPACE_END;
 TOML_IMPL_NAMESPACE_START
 {
 	using node_ptr = std::unique_ptr<node>;
-
-#if TOML_ENABLE_REFLECTION || TOML_INTELLISENSE
-	struct allow_private_;
-#endif
 
 	TOML_ABI_NAMESPACE_BOOL(TOML_EXCEPTIONS, impl_ex, impl_noex);
 	class parser;
