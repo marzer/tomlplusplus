@@ -13,13 +13,14 @@ twitter         = 'marzer8789'
 sponsor         = 'https://github.com/sponsors/marzer'
 show_includes   = false
 changelog       = true
+main_page       = '../README.md'
+banner          = 'images/banner.svg'
+site_url        = 'https://marzer.github.io/tomlplusplus'
 logo            = 'images/logo.svg'
 favicon         = 'images/favicon.ico'
-navbar          = [ 'namespaces', 'annotated', 'benchmarks', '<a href="coverage/">Coverage</a>' ]
+navbar          = [ 'howto', 'faq', 'group__configuration', 'namespaces', 'annotated', 'benchmarks', '<a href="coverage/">Coverage</a>' ]
 theme           = 'dark'
 extra_files     = [
-    'images/badge-awesome.svg',
-    'images/badge-TOML.svg',
     'benchmarks/benchmarks.css',
     'benchmarks/benchmarks.js',
 ]
@@ -63,15 +64,32 @@ macros          = [ 'TOML_[A-Z0-9_]+?', 'print_value' ]
 
 
 
-[badges]
-'1. TOML v1.0.0'  = [
-    'badge-TOML.svg',
-    'https://toml.io/en/v1.0.0'
-]
-'2. Mentioned in Awesome C++' = [
-    'badge-awesome.svg',
-    'https://github.com/fffaraz/awesome-cpp'
-]
+[redirects]
+'index.html#mainpage-features'                              = 'index.html#poxy_main_page_library_features'
+'index.html#mainpage-api-documentation'                     = 'namespacetoml.html'
+'index.html#mainpage-example'                               = 'howto.html'
+'index.html#mainpage-example-parsing-files'                 = 'parsing.html#parsing-files'
+'index.html#mainpage-example-parsing-strings'               = 'parsing.html#parsing-strings'
+'index.html#mainpage-example-parsing-without-exceptions'    = 'parsing.html#parsing-without-exceptions'
+'index.html#mainpage-example-custom-error-formatting'       = 'parsing.html#parsing-errors'
+'index.html#mainpage-example-manipulations'                 = 'working_with_data.html'
+'index.html#mainpage-example-serialization'                 = 'serializing.html'
+'index.html#mainpage-example-floats'                        = 'serializing.html#serializing-floats'
+'index.html#mainpage-example-speed-up-compilation'          = 'compile_times.html'
+'index.html#mainpage-adding-lib'                            = 'index.html#poxy_main_page_adding_toml_to_your_project'
+'index.html#mainpage-adding-lib-old-school'                 = 'index.html#poxy_main_page_adding_toml_to_your_project'
+'index.html#mainpage-adding-lib-conan'                      = 'index.html#poxy_main_page_conan'
+'index.html#mainpage-adding-lib-meson'                      = 'index.html#poxy_main_page_meson'
+'index.html#mainpage-adding-lib-tipi'                       = 'index.html#poxy_main_page_tipi_build'
+'index.html#mainpage-adding-lib-vcpkg'                      = 'index.html#poxy_main_page_vcpkg'
+'index.html#mainpage-adding-lib-cmake-fetch-content'        = 'index.html#poxy_main_page_cmake_fetchcontent'
+'index.html#mainpage-adding-lib-git-submodules'             = 'index.html#poxy_main_page_git_submodules'
+'index.html#mainpage-adding-lib-other'                      = 'index.html#poxy_main_page_other_environments_and_package_managers'
+'index.html#mainpage-adding-lib-python'                     = 'index.html#poxy_main_page_special_mention_python'
+'index.html#mainpage-configuration'                         = 'group__configuration.html'
+'index.html#mainpage-contributing'                          = 'index.html#poxy_main_page_contributing'
+'index.html#mainpage-license'                               = 'index.html#poxy_main_page_license_and_attribution'
+'index.html#mainpage-contact'                               = 'index.html#poxy_main_page_contact'
 
 
 

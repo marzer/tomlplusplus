@@ -1,4 +1,4 @@
-[![banner](docs/images/banner.png)][homepage]
+[![toml++](docs/images/banner.png)][homepage]
 [![Releases](https://img.shields.io/github/v/release/marzer/tomlplusplus?style=flat-square)](https://github.com/marzer/tomlplusplus/releases)
 [![C++17](docs/images/badge-C++17.svg)][cpp_compilers]
 [![TOML](docs/images/badge-TOML.svg)][v1.1.0]
@@ -9,6 +9,9 @@
 [![Sponsor](docs/images/badge-sponsor.svg)](https://github.com/sponsors/marzer)
 ====
 
+<!--! @cond GITHUB
+-->
+
 ## toml++ homepage
 
 <p align="center">
@@ -16,6 +19,10 @@
 </p>
 
 <br>
+
+<!--! @endcond -->
+
+<!--! @tableofcontents -->
 
 ## Library features
 
@@ -37,8 +44,9 @@
 
 ## Basic usage
 
-> ℹ&#xFE0F; _The following example favours brevity. If you'd prefer full API documentation and lots of specific code
-> snippets instead, visit the project [homepage]_
+> [!NOTE]
+> The following example favours brevity. If you'd prefer lots of specific code snippets instead, see the
+> [how-to pages].
 
 Given a [TOML] file `configuration.toml` containing the following:
 
@@ -64,15 +72,22 @@ auto config = toml::parse_file( "configuration.toml" );
 std::string_view library_name = config["library"]["name"].value_or(""sv);
 std::string_view library_author = config["library"]["authors"][0].value_or(""sv);
 int64_t depends_on_cpp_version = config["dependencies"]["cpp"].value_or(0);
+```
 
-// modify the data
+Modify the data:
+
+```cpp
 config.insert_or_assign("alternatives", toml::array{
     "cpptoml",
     "toml11",
     "Boost.TOML"
 });
+```
 
-// use a visitor to iterate over heterogenous data
+Iterate over it:
+
+```cpp
+// use a visitor to iterate over heterogeneous data
 config.for_each([](auto& key, auto& value)
 {
     std::cout << value << "\n";
@@ -85,19 +100,25 @@ for (auto&& [k, v] : config)
 {
     // ...
 }
-
-// re-serialize as TOML
-std::cout << config << "\n";
-
-// re-serialize as JSON
-std::cout << toml::json_formatter{ config } << "\n";
-
-// re-serialize as YAML
-std::cout << toml::yaml_formatter{ config } << "\n";
-
 ```
 
-You'll find some more code examples in the `examples` directory, and plenty more as part of the [API documentation].
+Re-serialize as TOML, JSON or YAML:
+
+```cpp
+std::cout << config << "\n";
+std::cout << toml::json_formatter{ config } << "\n";
+std::cout << toml::yaml_formatter{ config } << "\n";
+```
+
+You'll find some more code examples in the [examples](./examples) directory, and plenty more as part of the
+[API documentation] and the how-to pages:
+
+- [Parse TOML](https://marzer.github.io/tomlplusplus/parsing.html)
+- [Work with TOML data](https://marzer.github.io/tomlplusplus/working_with_data.html)
+- [Serialize as TOML, JSON and YAML](https://marzer.github.io/tomlplusplus/serializing.html)
+- [Speed up compilation](https://marzer.github.io/tomlplusplus/compile_times.html)
+
+There's also an [FAQ](https://marzer.github.io/tomlplusplus/faq.html).
 
 <br>
 
@@ -105,12 +126,12 @@ You'll find some more code examples in the `examples` directory, and plenty more
 
 `toml++` comes in two flavours: Single-header and Regular. The API is the same for both.
 
-### 🍦&#xFE0F; Single-header flavour
+### 🍦 Single-header flavour
 
 1. Drop [`toml.hpp`] wherever you like in your source tree
 2. There is no step two
 
-### 🍨&#xFE0F; Regular flavour
+### 🍨 Regular flavour
 
 1. Clone the repository
 2. Add `tomlplusplus/include` to your include paths. For module support, also compile
@@ -184,7 +205,8 @@ FetchContent_MakeAvailable(tomlplusplus)
 # Example add library: target_link_libraries(MyApp tomlplusplus::tomlplusplus)
 ```
 
-> ℹ&#xFE0F; _[What is FetchContent?](https://cmake.org/cmake/help/latest/module/FetchContent.html)_
+> [!TIP]
+> [What is FetchContent?](https://cmake.org/cmake/help/latest/module/FetchContent.html)
 
 ### Git submodules
 
@@ -199,6 +221,19 @@ available packaging and integration options. I'm always happy to see new ones su
 integration you'd like to see and have the technical know-how to make it happen, feel free to
 [make a pull request](./CONTRIBUTING.md).
 
+### Special mention: Python
+
+There exists a python wrapper library built around toml++ called
+[pytomlpp](https://github.com/bobfang1992/pytomlpp). Install it using `pip`:
+
+```plaintext
+pip install pytomlpp
+```
+
+> [!NOTE]
+> I'm not the owner of that project, so if you wish to report a bug relating to the python implementation please do so
+> at their repository, not on the main toml++ one.
+
 ### What about dependencies?
 
 If you just want to consume `toml++` as a regular library then you don't have any dependencies to worry about.
@@ -209,36 +244,11 @@ See [CONTRIBUTING] for information.
 
 ## Configuration
 
-A number of configurable options are exposed in the form of preprocessor `#defines` Most likely you
-won't need to mess with these at all, but if you do, set them before including toml++.
+The library exposes a number of configuration options in the form of preprocessor `#defines`. Things like changing the
+`optional<T>` type, disabling header-only mode, et cetera. Most likely you won't need to mess with these at all, but if
+you do, set them before including toml++.
 
-| Option                            |      Type      | Description                                                                                               | Default               |
-| --------------------------------- | :------------: | --------------------------------------------------------------------------------------------------------- | --------------------- |
-| `TOML_ASSERT(expr)`               | function macro | Sets the assert function used by the library. Ignored when `NDEBUG` is defined.                           | `assert()`            |
-| `TOML_CALLCONV`                   |     define     | Calling convention to apply to exported free/static functions.                                            | undefined             |
-| `TOML_CONFIG_HEADER`              | string literal | Includes the given header file before the rest of the library.                                            | undefined             |
-| `TOML_ENABLE_CHRONO`              |    boolean     | Enables support for C++20 `std::chrono` types. Set to `0` if you don't need it to improve compile times.  | `1` from C++20        |
-| `TOML_ENABLE_FORMATTERS`          |    boolean     | Enables the formatters. Set to `0` if you don't need them to improve compile times.                       | `1`                   |
-| `TOML_ENABLE_FLOAT16`             |    boolean     | Enables support for the built-in `_Float16` type.                                                         | `0`                   |
-| `TOML_ENABLE_PARSER`              |    boolean     | Enables the parser. Set to `0` if you don't need it to improve compile times.                             | `1`                   |
-| `TOML_ENABLE_UNRELEASED_FEATURES` |    boolean     | Enables support for [unreleased TOML language features].                                                  | `0`                   |
-| `TOML_ENABLE_WINDOWS_COMPAT`      |    boolean     | Enables support for transparent conversion between wide and narrow strings.                               | `1` on Windows        |
-| `TOML_EXCEPTIONS`                 |    boolean     | Sets whether the library uses exceptions.                                                                 | per compiler settings |
-| `TOML_EXPORTED_CLASS`             |     define     | API export annotation to add to classes.                                                                  | undefined             |
-| `TOML_EXPORTED_MEMBER_FUNCTION`   |     define     | API export annotation to add to non-static class member functions.                                        | undefined             |
-| `TOML_EXPORTED_FREE_FUNCTION`     |     define     | API export annotation to add to free functions.                                                           | undefined             |
-| `TOML_EXPORTED_STATIC_FUNCTION`   |     define     | API export annotation to add to static functions.                                                         | undefined             |
-| `TOML_HEADER_ONLY`                |    boolean     | Disable this to explicitly control where toml++'s implementation is compiled (e.g. as part of a library). | `1`                   |
-| `TOML_IMPLEMENTATION`             |     define     | Define this to enable compilation of the library's implementation when `TOML_HEADER_ONLY` == `0`.         | undefined             |
-| `TOML_LANG_MAJOR`                 |    integer     | Major version of the TOML language the parser accepts.                                                    | `1`                   |
-| `TOML_LANG_MINOR`                 |    integer     | Minor version of the TOML language the parser accepts.                                                    | `1`                   |
-| `TOML_LANG_PATCH`                 |    integer     | Patch version of the TOML language the parser accepts.                                                    | `0`                   |
-| `TOML_OPTIONAL_TYPE`              |   type name    | Overrides the `optional<T>` type used by the library if you prefer something other than `std::optional`.  | undefined             |
-| `TOML_SMALL_FLOAT_TYPE`           |   type name    | If your codebase has a custom 'small float' type (e.g. half-precision), this tells toml++ about it.       | undefined             |
-| `TOML_SMALL_INT_TYPE`             |   type name    | If your codebase has a custom 'small integer' type (e.g. 24-bits), this tells toml++ about it.            | undefined             |
-
-> ℹ&#xFE0F; _A number of these have ABI implications; the library uses inline namespaces to prevent you from accidentally
-> linking incompatible combinations together._
+The full list of configurables can be found on the [Library Configuration] page.
 
 <br>
 
@@ -259,9 +269,10 @@ TOML v1.0.0.
 - [#687]: Relax bare key restrictions to allow additional unicode characters
 - [#891]: Allow non-English scripts for unquoted keys (backed out of TOML in [#979], see [possible v4 changes])
 
-> ℹ&#xFE0F; _`#define TOML_ENABLE_UNRELEASED_FEATURES 1` to enable these features (see [Configuration](#configuration))._
+> [!NOTE]
+> `#define TOML_ENABLE_UNRELEASED_FEATURES 1` to enable these features (see [Configuration](#configuration)).
 
-### 🔹&#xFE0F; **TOML v1.1.0:**
+### 🔹 **TOML v1.1.0:**
 
 All features supported, including:
 
@@ -270,7 +281,7 @@ All features supported, including:
 - [#790]: Include an `\e` escape code sequence (shorthand for `\u001B`)
 - [#796]: Include an `\xHH` escape code sequence
 
-### 🔹&#xFE0F; **TOML v1.0.0:**
+### 🔹 **TOML v1.0.0:**
 
 All features supported, including:
 
@@ -280,7 +291,7 @@ All features supported, including:
 - [#665]: Make arrays heterogeneous
 - [#766]: Allow comments before commas in arrays
 
-### 🔹&#xFE0F; **TOML v0.5.0:**
+### 🔹 **TOML v0.5.0:**
 
 All features supported.
 
@@ -296,6 +307,10 @@ If you wish to submit a pull request, please see [CONTRIBUTING] for all the deta
 ## License and Attribution
 
 toml++ is licensed under the terms of the MIT license - see [LICENSE].
+
+> [!NOTE]
+> If you're using the single-header version of the library you don't need to explicitly distribute the license file; it is
+> embedded in the preamble at the top of the header.
 
 UTF-8 decoding is performed using a state machine based on Bjoern Hoehrmann's '[Flexible and Economical UTF-8 Decoder]'.
 
@@ -355,7 +370,7 @@ UTF-8 decoding is performed using a state machine based on Bjoern Hoehrmann's '[
 
 ## Contact
 
-For bug reports and feature requests please consider using the [issues] system here on GitHub. For anything else
+For bug reports and feature requests please consider using the [issues] system on GitHub. For anything else
 though you're welcome to reach out via other means. In order of likely response time:
 
 - Twitter: [marzer8789](https://twitter.com/marzer8789)
@@ -363,9 +378,10 @@ though you're welcome to reach out via other means. In order of likely response 
 - Facebook: [marzer](https://www.facebook.com/marzer)
 - LinkedIn: [marzer](https://www.linkedin.com/in/marzer/)
 
-[API documentation]: https://marzer.github.io/tomlplusplus/
+[API documentation]: https://marzer.github.io/tomlplusplus/namespacetoml.html
+[how-to pages]: https://marzer.github.io/tomlplusplus/howto.html
+[Library Configuration]: https://marzer.github.io/tomlplusplus/group__configuration.html
 [homepage]: https://marzer.github.io/tomlplusplus/
-[unreleased TOML language features]: #unreleased-language-features
 [most recently-released version]: https://github.com/toml-lang/toml/releases
 [char8_t]: https://en.cppreference.com/w/cpp/keyword/char8_t
 [TOML]: https://toml.io/

@@ -289,7 +289,6 @@ def version_rules(version):
             (r'(#\s*define\s+TOML_LIB_PATCH)\s+[0-9]+', rf'\g<1> {patch}'),
         ],
         'README.md': snippets,
-        'docs/pages/main_page.md': snippets,
         'toml++.natvis': [(r'toml::v[0-9]+::', rf'toml::v{major}::')],
     }
 

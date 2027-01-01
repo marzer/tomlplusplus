@@ -44,7 +44,7 @@ publishes a release.
 ## Generated files
 
 `toml.hpp` at the repository root is generated from the headers in `include/`, and the version numbers in
-`include/toml++/impl/version.hpp`, the natvis file and the docs come from `VERSION.txt`:
+`include/toml++/impl/version.hpp`, the natvis file and the README come from `VERSION.txt`:
 
 - Change `include/`, never `toml.hpp`. CMake and Meson builds from a git checkout regenerate it, and so does the
   pre-commit hook. `python3 tools/regenerate.py` does it directly, and `--check` reports what is stale.
@@ -84,7 +84,7 @@ the top of a class. Zero-initialise with `= {}`. No Hungarian notation.
   prohibited", the offending character quoted after "saw". A `static_assert` names its subject as in "The template
   type argument of array::emplace_back() must be one of:", and a one-sentence message has no final punctuation.
 - A new macro goes in `include/toml++/impl/preprocessor.hpp`. One that users may set also needs an `#ifndef` guard, a
-  `\def` doc comment, a row in the README's configuration table and an entry in `PUBLIC_MACROS`. `TOML_ASSERT` and
+  `\def` doc comment in the `configuration` group and an entry in `PUBLIC_MACROS`. `TOML_ASSERT` and
   `TOML_IMPLEMENTATION` have no entry: `toml.hpp` undefines both, as it did in v3.4.0.
 - The public API carries Doxygen markup, including poxy's commands (`\cpp`, `\out`, `\detail` and so on). Its examples
   compile, and print what their `\out` block shows.
@@ -236,6 +236,8 @@ it. Existing prose is not a style reference: agents wrote some of it, in the voi
 Neutral and terse, in British English and ASCII, so no em dashes. No marketing. Contractions, semicolons, parentheses
 and the passive are fine. Keep paragraphs to five lines at most, and inline backticks few: name a token once, then
 refer back to it in words.
+
+The README is also the front page of the docs. A section that only makes sense on GitHub goes inside `@cond GITHUB`.
 
 Prettier formats the Markdown outside `docs/`, `CHANGELOG.md` and the issue templates, and it turns an asterisk, or an
 underscore at the start or end of a word, into emphasis. Backtick any token like that, such as `count * 8` or

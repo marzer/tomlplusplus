@@ -66,7 +66,8 @@ meson test -C build
 `-Ddevel=true` builds the tests, the examples and the toml-test encoder and decoder, with all warnings on. Meson 0.61
 or later works; `pipx install meson` gets the latest.
 
-> ℹ&#xFE0F; Pass `-Duse_vendored_libs=false` to Meson if you wish to use the system-installed version
+> [!NOTE]
+> Pass `-Duse_vendored_libs=false` to Meson if you wish to use the system-installed version
 > of Catch2 (v3 or newer) rather than the vendored one.
 
 ### Warnings
@@ -234,7 +235,7 @@ to the library.
 ## Versioning and releases
 
 The version is stored in one place: `VERSION.txt` at the repository root, a bare `major.minor.patch` triplet. Everything
-that restates it (`version.hpp`, `toml.hpp`, the natvis file and the install snippets in the docs) is one of the
+that restates it (`version.hpp`, `toml.hpp`, the natvis file and the install snippets in the README) is one of the
 generated files above. Changing the version also renames the Unreleased heading in `CHANGELOG.md` and starts a new one.
 
 Releases are automated and maintainer-only. Bumping `VERSION.txt` on `master` cuts a release: once CI passes, it creates
