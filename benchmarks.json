@@ -1,7 +1,7 @@
 {
-	"date": "2026-12-29T19:08:59+00:00",
+	"date": "2027-01-01T04:39:54+00:00",
 	"commit": "e2d7b8950b9dc68600c9b4ff6ed0496ffd4d6abc",
-	"cpu": "Intel(R) Xeon(R) 6975P-C",
+	"cpu": "AMD EPYC 7763 64-Core Processor",
 	"documents": [
 		{
 			"group": "small",
@@ -82,20 +82,20 @@
 			"toolchain": "Clang 21.1.8",
 			"parse": {
 				"seconds": {
-					"small/bundled": 0.00010604112962962963,
-					"small/cargo-lock": 0.00038443275471698106,
-					"small/mixed": 0.0001075631915214766,
-					"small/nested": 0.0001788197633928571,
-					"small/numbers": 0.00013911000000000001,
-					"small/strings": 2.2032105176211428e-05,
-					"small/tables": 0.00010722264705882348,
-					"small/unicode": 8.924011112103176e-05,
-					"large/mixed": 0.005977639999999999,
-					"large/nested": 0.011650299999999999,
-					"large/numbers": 0.007410518333333334,
-					"large/strings": 0.0020055819999999997,
-					"large/tables": 0.0062349225,
-					"large/unicode": 0.005858085
+					"small/bundled": 0.00014326253928571438,
+					"small/cargo-lock": 0.0005773775714285715,
+					"small/mixed": 0.00014429047122302158,
+					"small/nested": 0.0002569188269230769,
+					"small/numbers": 0.0001876693878504672,
+					"small/strings": 3.325793106312292e-05,
+					"small/tables": 0.00014326026071428564,
+					"small/unicode": 0.0001198162964071856,
+					"large/mixed": 0.00730603,
+					"large/nested": 0.02017625,
+					"large/numbers": 0.009594803333333332,
+					"large/strings": 0.0024714938888888887,
+					"large/tables": 0.007584045,
+					"large/unicode": 0.007289713333333333
 				},
 				"relative": {
 					"small": 1.0,
@@ -104,20 +104,20 @@
 			},
 			"format": {
 				"seconds": {
-					"small/bundled": 3.326623826291728e-05,
-					"small/cargo-lock": 0.00018142063513513522,
-					"small/mixed": 4.291207746229702e-05,
-					"small/nested": 4.4090862334801784e-05,
-					"small/numbers": 4.509684797297297e-05,
-					"small/strings": 1.1213203922510703e-05,
-					"small/tables": 3.7167452690166974e-05,
-					"small/unicode": 4.977455099502486e-05,
-					"large/mixed": 0.004228312,
-					"large/nested": 0.004306596,
-					"large/numbers": 0.00547511125,
-					"large/strings": 0.0015089149999999998,
-					"large/tables": 0.0036876125000000004,
-					"large/unicode": 0.004979628000000001
+					"small/bundled": 4.886431025404016e-05,
+					"small/cargo-lock": 0.0002899019044513458,
+					"small/mixed": 6.240852647975079e-05,
+					"small/nested": 7.1817229390681e-05,
+					"small/numbers": 6.92235588235294e-05,
+					"small/strings": 1.613293427419361e-05,
+					"small/tables": 5.6869877840909075e-05,
+					"small/unicode": 6.469103870967741e-05,
+					"large/mixed": 0.005350912500000001,
+					"large/nested": 0.005946962500000001,
+					"large/numbers": 0.007091030000000001,
+					"large/strings": 0.002064398,
+					"large/tables": 0.004545258,
+					"large/unicode": 0.0059282575
 				},
 				"relative": {
 					"small": 1.0,
@@ -132,46 +132,46 @@
 			"toolchain": "Clang 21.1.8",
 			"parse": {
 				"seconds": {
-					"small/bundled": 0.0002009584199999999,
-					"small/cargo-lock": 0.0007000860172413793,
-					"small/mixed": 0.00017158383333333333,
-					"small/nested": 0.00026009110389610385,
-					"small/numbers": 0.00018985628301886783,
-					"small/strings": 3.1526957590849236e-05,
-					"small/tables": 0.0001625941373918174,
-					"small/unicode": 0.00015134355639097744,
-					"large/mixed": 0.0084293,
-					"large/nested": 0.014554999999999998,
-					"large/numbers": 0.00985079,
-					"large/strings": 0.002481521111111111,
-					"large/tables": 0.008952773333333332,
-					"large/unicode": 0.00858503
+					"small/bundled": 0.00027556565753424664,
+					"small/cargo-lock": 0.001087535,
+					"small/mixed": 0.00024055947619047616,
+					"small/nested": 0.00037382855555555554,
+					"small/numbers": 0.00026172839610389613,
+					"small/strings": 4.844806838731566e-05,
+					"small/tables": 0.00022731658522727276,
+					"small/unicode": 0.00021024382812499998,
+					"large/mixed": 0.010866250000000001,
+					"large/nested": 0.02105795,
+					"large/numbers": 0.0128228,
+					"large/strings": 0.003174867857142857,
+					"large/tables": 0.01126585,
+					"large/unicode": 0.01098755
 				},
 				"relative": {
-					"small": 0.6301587139994297,
-					"large": 0.7398466985454795
+					"small": 0.6136757089700973,
+					"large": 0.7425230778077626
 				}
 			},
 			"format": {
 				"seconds": {
-					"small/bundled": 4.245034070585485e-05,
-					"small/cargo-lock": 0.0002308768333333333,
-					"small/mixed": 4.898507946210268e-05,
-					"small/nested": 7.690484865900381e-05,
-					"small/numbers": 5.3585383689839574e-05,
-					"small/strings": 1.2739279181177973e-05,
-					"small/tables": 4.330689766065469e-05,
-					"small/unicode": 5.125390555446261e-05,
-					"large/mixed": 0.00458303,
-					"large/nested": 0.005049236249999999,
-					"large/numbers": 0.0059168425,
-					"large/strings": 0.0016422515384615385,
-					"large/tables": 0.004027628,
-					"large/unicode": 0.0051425275
+					"small/bundled": 6.520519055374594e-05,
+					"small/cargo-lock": 0.00039876914705882355,
+					"small/mixed": 7.610423764258553e-05,
+					"small/nested": 0.00012193275757575759,
+					"small/numbers": 8.720325434782608e-05,
+					"small/strings": 1.9122269834051944e-05,
+					"small/tables": 6.70741220735786e-05,
+					"small/unicode": 7.788016342412449e-05,
+					"large/mixed": 0.005949305,
+					"large/nested": 0.006498385,
+					"large/numbers": 0.00798839,
+					"large/strings": 0.0022389011111111114,
+					"large/tables": 0.00505948625,
+					"large/unicode": 0.0062985075
 				},
 				"relative": {
-					"small": 0.8130434989300906,
-					"large": 0.916630917067224
+					"small": 0.7704203983134719,
+					"large": 0.9104726711293726
 				}
 			}
 		},
@@ -182,46 +182,46 @@
 			"toolchain": "Clang 21.1.8",
 			"parse": {
 				"seconds": {
-					"small/bundled": 0.000560528111111111,
-					"small/cargo-lock": 0.0023430344444444447,
-					"small/mixed": 0.00048189997619047615,
-					"small/nested": 0.0005563162361111112,
-					"small/numbers": 0.0006245944242424242,
-					"small/strings": 0.0002706581418918918,
-					"small/tables": 0.00044549870000000003,
-					"small/unicode": 0.00042882577659574466,
-					"large/mixed": 0.0222918,
-					"large/nested": 0.0288688,
-					"large/numbers": 0.0329404,
-					"large/strings": 0.014026499999999999,
-					"large/tables": 0.02292895,
-					"large/unicode": 0.0222581
+					"small/bundled": 0.0007566870925925925,
+					"small/cargo-lock": 0.003296094285714286,
+					"small/mixed": 0.000654808435483871,
+					"small/nested": 0.0007722358846153847,
+					"small/numbers": 0.0008599766666666667,
+					"small/strings": 0.00039246624509803915,
+					"small/tables": 0.0006070596666666667,
+					"small/unicode": 0.0005764401714285713,
+					"large/mixed": 0.0299207,
+					"large/nested": 0.0407554,
+					"large/numbers": 0.0460124,
+					"large/strings": 0.019882325,
+					"large/tables": 0.0302238,
+					"large/unicode": 0.0298892
 				},
 				"relative": {
-					"small": 0.19419104916402327,
-					"large": 0.2508436136953355
+					"small": 0.1963078672561042,
+					"large": 0.24013811179116146
 				}
 			},
 			"format": {
 				"seconds": {
-					"small/bundled": 0.00015144272180451124,
-					"small/cargo-lock": 0.0005917758970588236,
-					"small/mixed": 0.00015945388888888892,
-					"small/nested": 0.00016118208799999995,
-					"small/numbers": 0.00027835474999999996,
-					"small/strings": 7.499633520599248e-05,
-					"small/tables": 0.00013753456164383572,
-					"small/unicode": 0.00012105711746987952,
-					"large/mixed": 0.009557456666666667,
-					"large/nested": 0.008572313333333333,
-					"large/numbers": 0.01795525,
-					"large/strings": 0.005376365,
-					"large/tables": 0.009019806666666666,
-					"large/unicode": 0.008810713333333333
+					"small/bundled": 0.00019060025714285708,
+					"small/cargo-lock": 0.0008151356199999999,
+					"small/mixed": 0.0002072837577319588,
+					"small/nested": 0.00023390927906976746,
+					"small/numbers": 0.00039087932692307694,
+					"small/strings": 9.100427045454545e-05,
+					"small/tables": 0.00018309238181818188,
+					"small/unicode": 0.00015897940079365083,
+					"large/mixed": 0.01204375,
+					"large/nested": 0.0116944,
+					"large/numbers": 0.025488049999999998,
+					"large/strings": 0.0061666824999999995,
+					"large/tables": 0.011292375,
+					"large/unicode": 0.011177099999999999
 				},
 				"relative": {
-					"small": 0.2458432380812219,
-					"large": 0.40472686297594385
+					"small": 0.27576613369831987,
+					"large": 0.4062046114817875
 				}
 			}
 		},
@@ -232,46 +232,46 @@
 			"toolchain": "Clang 21.1.8",
 			"parse": {
 				"seconds": {
-					"small/bundled": 0.004045096,
-					"small/cargo-lock": 0.0233808,
-					"small/mixed": 0.00382852,
-					"small/nested": 0.004040197000000001,
-					"small/numbers": 0.0059901450000000005,
-					"small/strings": 0.001134021111111111,
-					"small/tables": 0.0037032424999999996,
-					"small/unicode": 0.003091737142857143,
-					"large/mixed": 0.15972150000000002,
-					"large/nested": 0.186505,
-					"large/numbers": 0.29897799999999997,
-					"large/strings": 0.0543854,
-					"large/tables": 0.16736,
-					"large/unicode": 0.1471865
+					"small/bundled": 0.0058081075,
+					"small/cargo-lock": 0.0344009,
+					"small/mixed": 0.0055545925,
+					"small/nested": 0.0059368875,
+					"small/numbers": 0.008747666666666667,
+					"small/strings": 0.0016830920833333335,
+					"small/tables": 0.0053826475,
+					"small/unicode": 0.004427603,
+					"large/mixed": 0.231544,
+					"large/nested": 0.2786645,
+					"large/numbers": 0.4418935,
+					"large/strings": 0.0832464,
+					"large/tables": 0.239439,
+					"large/unicode": 0.214488
 				},
 				"relative": {
-					"small": 0.025893827818505993,
-					"large": 0.03832433164794831
+					"small": 0.02477832986173395,
+					"large": 0.034147228041020106
 				}
 			},
 			"format": {
 				"seconds": {
-					"small/bundled": 0.0007473009074074075,
-					"small/cargo-lock": 0.0020458715,
-					"small/mixed": 0.0005005700000000001,
-					"small/nested": 0.0010156129999999998,
-					"small/numbers": 0.0006608775483870966,
-					"small/strings": 0.00011452916285714288,
-					"small/tables": 0.0004783047738095238,
-					"small/unicode": 0.00037305652777777783,
-					"large/mixed": 0.0256143,
-					"large/nested": 0.0518516,
-					"large/numbers": 0.03729395,
-					"large/strings": 0.007240143333333334,
-					"large/tables": 0.0272868,
-					"large/unicode": 0.0217296
+					"small/bundled": 0.0011272969444444444,
+					"small/cargo-lock": 0.0029638107142857142,
+					"small/mixed": 0.0007080881379310345,
+					"small/nested": 0.001506805714285714,
+					"small/numbers": 0.000982431785714286,
+					"small/strings": 0.00017562357730739893,
+					"small/tables": 0.0007070508620689654,
+					"small/unicode": 0.0005458166351351352,
+					"large/mixed": 0.03602775,
+					"large/nested": 0.0710522,
+					"large/numbers": 0.05387085,
+					"large/strings": 0.010134549999999999,
+					"large/tables": 0.0394324,
+					"large/unicode": 0.0304524
 				},
 				"relative": {
-					"small": 0.07515322967897872,
-					"large": 0.1533243338787575
+					"small": 0.07587944366199109,
+					"large": 0.13984403597867565
 				}
 			}
 		},
@@ -282,24 +282,24 @@
 			"toolchain": "Clang 21.1.8",
 			"parse": {
 				"seconds": {
-					"small/bundled": 0.00013413737333333332,
-					"small/cargo-lock": 0.0005733951285714284,
-					"small/mixed": 0.0001331392913907285,
-					"small/nested": 0.0002242074111111111,
-					"small/numbers": 0.0001894272547169811,
-					"small/strings": 4.526063800904979e-05,
-					"small/tables": 0.00013230937500000002,
-					"small/unicode": 0.00011208962569832398,
-					"large/mixed": 0.007919946666666669,
-					"large/nested": 0.01195825,
-					"large/numbers": 0.01174445,
-					"large/strings": 0.0028826950000000002,
-					"large/tables": 0.014902249999999999,
-					"large/unicode": 0.007370221666666666
+					"small/bundled": 0.0001827440318181818,
+					"small/cargo-lock": 0.0010057255750000002,
+					"small/mixed": 0.00019296051923076922,
+					"small/nested": 0.0003178976507936508,
+					"small/numbers": 0.0002580382628205127,
+					"small/strings": 0.0001044297890625,
+					"small/tables": 0.0001868961438213915,
+					"small/unicode": 0.00016080395200000002,
+					"large/mixed": 0.0119859,
+					"large/nested": 0.017329249999999997,
+					"large/numbers": 0.01658795,
+					"large/strings": 0.005928424999999999,
+					"large/tables": 0.029944,
+					"large/unicode": 0.010695449999999999
 				},
 				"relative": {
-					"small": 0.7278543223107178,
-					"large": 0.6893897533873473
+					"small": 0.659946983993077,
+					"large": 0.5559976062143934
 				}
 			}
 		},
@@ -310,46 +310,46 @@
 			"toolchain": "rustc 1.100.1",
 			"parse": {
 				"seconds": {
-					"small/bundled": 0.0002953002058823529,
-					"small/cargo-lock": 0.000993342214285714,
-					"small/mixed": 0.0002947149117647059,
-					"small/nested": 0.0004763482619047619,
-					"small/numbers": 0.00028586759285714286,
-					"small/strings": 5.497177509784738e-05,
-					"small/tables": 0.00028431891549295763,
-					"small/unicode": 0.0002267905,
-					"large/mixed": 0.01377658775,
-					"large/nested": 0.0265340765,
-					"large/numbers": 0.01545814525,
-					"large/strings": 0.0043844968,
-					"large/tables": 0.015249293,
-					"large/unicode": 0.012432423
+					"small/bundled": 0.00041070380612244907,
+					"small/cargo-lock": 0.0013204562499999999,
+					"small/mixed": 0.00038842023076923076,
+					"small/nested": 0.0006674130741935484,
+					"small/numbers": 0.00039624607843137256,
+					"small/strings": 8.08535846774193e-05,
+					"small/tables": 0.0003721439259259259,
+					"small/unicode": 0.0002956977205882352,
+					"large/mixed": 0.0185406885,
+					"large/nested": 0.047948161,
+					"large/numbers": 0.021613072,
+					"large/strings": 0.005171950125,
+					"large/tables": 0.021371865,
+					"large/unicode": 0.016514422
 				},
 				"relative": {
-					"small": 0.3914274539006981,
-					"large": 0.4476642249211499
+					"small": 0.40056499665877165,
+					"large": 0.4202674339997275
 				}
 			},
 			"format": {
 				"seconds": {
-					"small/bundled": 0.00012597107232704404,
-					"small/cargo-lock": 0.00023467311046511627,
-					"small/mixed": 0.00011900241124260353,
-					"small/nested": 0.00011664699127906974,
-					"small/numbers": 8.296378339220192e-05,
-					"small/strings": 5.294232407407406e-05,
-					"small/tables": 0.0001017612639593909,
-					"small/unicode": 0.00010076328643216084,
-					"large/mixed": 0.015545353750000001,
-					"large/nested": 0.011911666000000001,
-					"large/numbers": 0.0141650825,
-					"large/strings": 0.0065802125,
-					"large/tables": 0.012863181500000001,
-					"large/unicode": 0.01375814075
+					"small/bundled": 0.00019446350970873794,
+					"small/cargo-lock": 0.00033638130833333333,
+					"small/mixed": 0.00018483110091743125,
+					"small/nested": 0.00017299377586206896,
+					"small/numbers": 0.00012569281562500005,
+					"small/strings": 8.15258556910569e-05,
+					"small/tables": 0.00015971100793650789,
+					"small/unicode": 0.00015305857251908398,
+					"large/mixed": 0.0189746395,
+					"large/nested": 0.017919051499999998,
+					"large/numbers": 0.0168603715,
+					"large/strings": 0.007895672000000001,
+					"large/tables": 0.016343471499999998,
+					"large/unicode": 0.016898862
 				},
 				"relative": {
-					"small": 0.3937681566345094,
-					"large": 0.31097594429641207
+					"small": 0.3864932480535125,
+					"large": 0.3164420143086108
 				}
 			}
 		},
@@ -360,46 +360,46 @@
 			"toolchain": "Go 1.26.12",
 			"parse": {
 				"seconds": {
-					"small/bundled": 0.00015143407874800637,
-					"small/cargo-lock": 0.0005723439142857141,
-					"small/mixed": 0.00015264514772727272,
-					"small/nested": 0.00032558152419354835,
-					"small/numbers": 0.0001658077066115703,
-					"small/strings": 3.8107962857142866e-05,
-					"small/tables": 0.00016280987650799892,
-					"small/unicode": 0.00012171188568820733,
-					"large/mixed": 0.03764666999999999,
-					"large/nested": 0.040270155,
-					"large/numbers": 0.034608648,
-					"large/strings": 0.006066818375,
-					"large/tables": 0.0877907075,
-					"large/unicode": 0.030595532
+					"small/bundled": 0.00020522948469387761,
+					"small/cargo-lock": 0.0008378172291666667,
+					"small/mixed": 0.00020382779797979792,
+					"small/nested": 0.00046383097727272724,
+					"small/numbers": 0.00022369098406593407,
+					"small/strings": 5.0369257357408664e-05,
+					"small/tables": 0.00022384316111111115,
+					"small/unicode": 0.00016182159274193549,
+					"large/mixed": 0.043327444,
+					"large/nested": 0.046242532,
+					"large/numbers": 0.038508354,
+					"large/strings": 0.006881186666666667,
+					"large/tables": 0.101883871,
+					"large/unicode": 0.034643818
 				},
 				"relative": {
-					"small": 0.6740966343771768,
-					"large": 0.18804570775076213
+					"small": 0.6868212713392302,
+					"large": 0.21655212640864405
 				}
 			},
 			"format": {
 				"seconds": {
-					"small/bundled": 0.00019327234615384612,
-					"small/cargo-lock": 0.0007841919807692307,
-					"small/mixed": 0.00018160372522522527,
-					"small/nested": 0.00040399246999999996,
-					"small/numbers": 0.00017602744736842105,
-					"small/strings": 9.056553884880353e-05,
-					"small/tables": 0.00017441408695652172,
-					"small/unicode": 0.00014473767985611518,
-					"large/mixed": 0.008796872333333332,
-					"large/nested": 0.018200066,
-					"large/numbers": 0.009416418833333332,
-					"large/strings": 0.004678589800000001,
-					"large/tables": 0.009455355500000002,
-					"large/unicode": 0.008336506
+					"small/bundled": 0.0002790466666666668,
+					"small/cargo-lock": 0.0011575825833333333,
+					"small/mixed": 0.00025478870253164564,
+					"small/nested": 0.0005843216428571429,
+					"small/numbers": 0.00024527606097560976,
+					"small/strings": 0.0001313629738562092,
+					"small/tables": 0.0002548552531645568,
+					"small/unicode": 0.0002045445969387755,
+					"large/mixed": 0.012519562750000001,
+					"large/nested": 0.0269694425,
+					"large/numbers": 0.013385936,
+					"large/strings": 0.0066932386249999995,
+					"large/tables": 0.0134110305,
+					"large/unicode": 0.0117288535
 				},
 				"relative": {
-					"small": 0.19825926279073866,
-					"large": 0.4130850939023793
+					"small": 0.20589334201726225,
+					"large": 0.3717131434589637
 				}
 			}
 		},
@@ -410,46 +410,46 @@
 			"toolchain": "Go 1.26.12",
 			"parse": {
 				"seconds": {
-					"small/bundled": 0.00102435685,
-					"small/cargo-lock": 0.0032337929285714286,
-					"small/mixed": 0.0007399401011904763,
-					"small/nested": 0.0031183168571428574,
-					"small/numbers": 0.000719124642857143,
-					"small/strings": 0.00029081435507246386,
-					"small/tables": 0.0007060010862068966,
-					"small/unicode": 0.0005915125588235294,
-					"large/mixed": 0.0361366485,
-					"large/nested": 0.141386254,
-					"large/numbers": 0.038304683,
-					"large/strings": 0.01601151475,
-					"large/tables": 0.038334766,
-					"large/unicode": 0.031943225000000006
+					"small/bundled": 0.001523244392857143,
+					"small/cargo-lock": 0.0049760735,
+					"small/mixed": 0.001127221111111111,
+					"small/nested": 0.0041826536,
+					"small/numbers": 0.001095679,
+					"small/strings": 0.00047029479069767433,
+					"small/tables": 0.0010907220789473683,
+					"small/unicode": 0.0008873402608695651,
+					"large/mixed": 0.05604436,
+					"large/nested": 0.209210487,
+					"large/numbers": 0.057479674,
+					"large/strings": 0.025732323,
+					"large/tables": 0.060113358,
+					"large/unicode": 0.048929894
 				},
 				"relative": {
-					"small": 0.11672010168548647,
-					"large": 0.14641602505257736
+					"small": 0.10794378833332029,
+					"large": 0.12485688396075537
 				}
 			},
 			"format": {
 				"seconds": {
-					"small/bundled": 0.0005610161111111111,
-					"small/cargo-lock": 0.0021730736,
-					"small/mixed": 0.0004801760595238095,
-					"small/nested": 0.0011810299705882353,
-					"small/numbers": 0.0004418170217391303,
-					"small/strings": 0.00012262471659028754,
-					"small/tables": 0.0004738181046511627,
-					"small/unicode": 0.0003663896272727273,
-					"large/mixed": 0.02268109,
-					"large/nested": 0.055452864,
-					"large/numbers": 0.023250634,
-					"large/strings": 0.0070269346666666675,
-					"large/tables": 0.024687987,
-					"large/unicode": 0.020307484
+					"small/bundled": 0.0007992277500000002,
+					"small/cargo-lock": 0.0030962165714285713,
+					"small/mixed": 0.0006893253551724136,
+					"small/nested": 0.0016979975833333336,
+					"small/numbers": 0.0006330416609848484,
+					"small/strings": 0.0001712910854700855,
+					"small/tables": 0.0006954324310344828,
+					"small/unicode": 0.0005224591153846155,
+					"large/mixed": 0.0322964875,
+					"large/nested": 0.08262808299999999,
+					"large/numbers": 0.03392026,
+					"large/strings": 0.009891924666666666,
+					"large/tables": 0.036326742,
+					"large/unicode": 0.029079309499999997
 				},
 				"relative": {
-					"small": 0.07978977891671568,
-					"large": 0.17300624247294033
+					"small": 0.08315415441252523,
+					"large": 0.15386729537677016
 				}
 			}
 		},
@@ -457,49 +457,49 @@
 			"name": "smol-toml",
 			"version": "1.9.1",
 			"language": "JavaScript",
-			"toolchain": "Node.js 26.15.0",
+			"toolchain": "Node.js 26.15.1",
 			"parse": {
 				"seconds": {
-					"small/bundled": 0.00031934088888888854,
-					"small/cargo-lock": 0.0008133017999999968,
-					"small/mixed": 0.0002719316824324322,
-					"small/nested": 0.0003206515000000013,
-					"small/numbers": 0.00029787097058823375,
-					"small/strings": 8.324395435684528e-05,
-					"small/tables": 0.00023274434883720907,
-					"small/unicode": 0.00019833320651329832,
-					"large/mixed": 0.015633043499999985,
-					"large/nested": 0.022418582000000013,
-					"large/numbers": 0.01786589775000001,
-					"large/strings": 0.004684614800000009,
-					"large/tables": 0.015466962499999966,
-					"large/unicode": 0.013643100749999987
+					"small/bundled": 0.0004660624534883746,
+					"small/cargo-lock": 0.0012539537187500002,
+					"small/mixed": 0.000399113098039218,
+					"small/nested": 0.00045446471994949034,
+					"small/numbers": 0.000431754776595744,
+					"small/strings": 0.00012247991158536507,
+					"small/tables": 0.00035615568421052605,
+					"small/unicode": 0.0003001990970149241,
+					"large/mixed": 0.01834301000000002,
+					"large/nested": 0.03144311799999997,
+					"large/numbers": 0.027691193999999995,
+					"large/strings": 0.006317050750000007,
+					"large/tables": 0.025956797999999993,
+					"large/unicode": 0.016804380250000008
 				},
 				"relative": {
-					"small": 0.41542967043051016,
-					"large": 0.4275422249383992
+					"small": 0.3911653899499044,
+					"large": 0.40466952492201796
 				}
 			},
 			"format": {
 				"seconds": {
-					"small/bundled": 0.00026216786363636316,
-					"small/cargo-lock": 0.0006745361333333369,
-					"small/mixed": 0.00024527031707316944,
-					"small/nested": 0.00024592916463414836,
-					"small/numbers": 0.0001467907737226282,
-					"small/strings": 3.9792900596421956e-05,
-					"small/tables": 0.00022311441666666716,
-					"small/unicode": 0.0001876661588785056,
-					"large/mixed": 0.013308821499999979,
-					"large/nested": 0.01694955275000001,
-					"large/numbers": 0.012955811500000039,
-					"large/strings": 0.0026132629999999894,
-					"large/tables": 0.014243482250000007,
-					"large/unicode": 0.013233532999999994
+					"small/bundled": 0.0003748731666666659,
+					"small/cargo-lock": 0.001023120169047619,
+					"small/mixed": 0.00035838950892857065,
+					"small/nested": 0.0003657890090909097,
+					"small/numbers": 0.00021990768131868372,
+					"small/strings": 6.167844694681849e-05,
+					"small/tables": 0.0003274022061078791,
+					"small/unicode": 0.0002751210205479446,
+					"large/mixed": 0.017884090249999984,
+					"large/nested": 0.028095161000000018,
+					"large/numbers": 0.018250377500000012,
+					"large/strings": 0.00347861416666665,
+					"large/tables": 0.021797805250000003,
+					"large/unicode": 0.01930224849999999
 				},
 				"relative": {
-					"small": 0.21209276982715278,
-					"large": 0.3525147138782248
+					"small": 0.2130610790901143,
+					"large": 0.3127176351328856
 				}
 			}
 		},
@@ -510,24 +510,24 @@
 			"toolchain": "Python 3.15.3",
 			"parse": {
 				"seconds": {
-					"small/bundled": 0.002413610111103834,
-					"small/cargo-lock": 0.01067447349998929,
-					"small/mixed": 0.0021735961000104,
-					"small/nested": 0.0030916447142885772,
-					"small/numbers": 0.0025471746874927703,
-					"small/strings": 0.0007603532777777757,
-					"small/tables": 0.002068099949994462,
-					"small/unicode": 0.0018420774545482097,
-					"large/mixed": 0.09946946499997011,
-					"large/nested": 0.16071153849998154,
-					"large/numbers": 0.13209739050000735,
-					"large/strings": 0.03897904699999799,
-					"large/tables": 0.10489484200002153,
-					"large/unicode": 0.09602712750000819
+					"small/bundled": 0.004053966000003584,
+					"small/cargo-lock": 0.017209418750042005,
+					"small/mixed": 0.00354138100000038,
+					"small/nested": 0.0048292883999693,
+					"small/numbers": 0.004246667400025217,
+					"small/strings": 0.0012300621764726363,
+					"small/tables": 0.0033458050833227544,
+					"small/unicode": 0.002949522357141632,
+					"large/mixed": 0.16521558500002698,
+					"large/nested": 0.25084762100001967,
+					"large/numbers": 0.22249577299999146,
+					"large/strings": 0.06677088849994561,
+					"large/tables": 0.17273780899995472,
+					"large/unicode": 0.15574703549998503
 				},
 				"relative": {
-					"small": 0.0453850079732748,
-					"large": 0.059770750083897754
+					"small": 0.03899000907249848,
+					"large": 0.04762393675123623
 				}
 			}
 		},
@@ -538,46 +538,46 @@
 			"toolchain": "Python 3.15.3",
 			"parse": {
 				"seconds": {
-					"small/bundled": 0.00034287505932114736,
-					"small/cargo-lock": 0.0011842515588264579,
-					"small/mixed": 0.00032504926612971527,
-					"small/nested": 0.0006261467031238865,
-					"small/numbers": 0.0003025797313445133,
-					"small/strings": 7.818975390549987e-05,
-					"small/tables": 0.0003121343230772639,
-					"small/unicode": 0.00027543132191583137,
-					"large/mixed": 0.016672615999993923,
-					"large/nested": 0.03712779800002863,
-					"large/numbers": 0.01765091800001528,
-					"large/strings": 0.005295353500031297,
-					"large/tables": 0.017883525499996722,
-					"large/unicode": 0.016699676999991198
+					"small/bundled": 0.0004703848139553069,
+					"small/cargo-lock": 0.0015771237692311282,
+					"small/mixed": 0.00043596183696120966,
+					"small/nested": 0.0009601620714255162,
+					"small/numbers": 0.0004215000729193008,
+					"small/strings": 0.00011686711197664705,
+					"small/tables": 0.00042383909375468914,
+					"small/unicode": 0.000364257027269394,
+					"large/mixed": 0.022697295499995107,
+					"large/nested": 0.05327356499998359,
+					"large/numbers": 0.024837769499981732,
+					"large/strings": 0.0067782850000147245,
+					"large/tables": 0.024511657000005016,
+					"large/unicode": 0.02236868499997513
 				},
 				"relative": {
-					"small": 0.32885969682746924,
-					"large": 0.36030423461920486
+					"small": 0.3295476188274559,
+					"large": 0.3465236733455496
 				}
 			},
 			"format": {
 				"seconds": {
-					"small/bundled": 8.708938695833794e-05,
-					"small/cargo-lock": 0.00048736639285520836,
-					"small/mixed": 0.00010542031315699325,
-					"small/nested": 0.00014541018116073496,
-					"small/numbers": 7.936656145366589e-05,
-					"small/strings": 7.27970218175952e-05,
-					"small/tables": 9.265788888868087e-05,
-					"small/unicode": 9.976455970163714e-05,
-					"large/mixed": 0.005963509499991915,
-					"large/nested": 0.00712565533333039,
-					"large/numbers": 0.006697605666696897,
-					"large/strings": 0.004186866800000644,
-					"large/tables": 0.006021439750014679,
-					"large/unicode": 0.006536116999996011
+					"small/bundled": 0.00012222567987858318,
+					"small/cargo-lock": 0.0006999417241335606,
+					"small/mixed": 0.00015173276514960062,
+					"small/nested": 0.0002123210052637229,
+					"small/numbers": 0.00011137215832977493,
+					"small/strings": 0.00010272314871669481,
+					"small/tables": 0.00013625818367582495,
+					"small/unicode": 0.000137614582185556,
+					"large/mixed": 0.007584142000003643,
+					"large/nested": 0.010415372999943884,
+					"large/numbers": 0.008071177166660466,
+					"large/strings": 0.005308371750004426,
+					"large/tables": 0.0078054129999903426,
+					"large/unicode": 0.008186330000000908
 				},
 				"relative": {
-					"small": 0.36388516131445076,
-					"large": 0.6237696529418583
+					"small": 0.3806975257862726,
+					"large": 0.6222398132513073
 				}
 			}
 		},
@@ -588,24 +588,24 @@
 			"toolchain": "Python 3.15.3",
 			"parse": {
 				"seconds": {
-					"small/bundled": 0.017772914749997426,
-					"small/cargo-lock": 0.06787868749998438,
-					"small/mixed": 0.014388354499999423,
-					"small/nested": 0.02430145599998923,
-					"small/numbers": 0.016690609499960374,
-					"small/strings": 0.00367726224999861,
-					"small/tables": 0.014955583000016759,
-					"small/unicode": 0.011376010999981645,
-					"large/mixed": 0.7007855509999672,
-					"large/nested": 1.4230704139999943,
-					"large/numbers": 0.9382757159999642,
-					"large/strings": 0.18454512000005252,
-					"large/tables": 0.8300503699999808,
-					"large/unicode": 0.6300617439999314
+					"small/bundled": 0.029159793000019363,
+					"small/cargo-lock": 0.11078570300003321,
+					"small/mixed": 0.02368625299999394,
+					"small/nested": 0.03986246699997764,
+					"small/numbers": 0.02841098599998304,
+					"small/strings": 0.005952646000025652,
+					"small/tables": 0.024344971999994414,
+					"small/unicode": 0.018747413499994536,
+					"large/mixed": 1.1620611219999546,
+					"large/nested": 2.2929134519999934,
+					"large/numbers": 1.5879265470000519,
+					"large/strings": 0.30307828600001585,
+					"large/tables": 1.3859799359998988,
+					"large/unicode": 1.028043077999996
 				},
 				"relative": {
-					"small": 0.0069137497178603825,
-					"large": 0.008649050091551438
+					"small": 0.0058625301933313174,
+					"large": 0.00687690658282241
 				}
 			}
 		}
