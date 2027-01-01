@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+**Fixes**
+
+- Fixed crash when inserting an array into itself (@aizu-m)
+
 ## v3.5.3
 
 **Fixes**
