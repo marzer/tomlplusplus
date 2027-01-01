@@ -18,7 +18,7 @@ banner          = 'images/banner.svg'
 site_url        = 'https://marzer.github.io/tomlplusplus'
 logo            = 'images/logo.svg'
 favicon         = 'images/favicon.ico'
-navbar          = [ 'howto', 'faq', 'group__configuration', 'namespaces', 'annotated', 'benchmarks', '<a href="coverage/">Coverage</a>' ]
+navbar          = [ 'namespaces', 'annotated', 'benchmarks', '<a href="coverage/">Coverage</a>' ]
 theme           = 'dark'
 extra_files     = [
     'benchmarks/benchmarks.css',
