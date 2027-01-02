@@ -3256,6 +3256,13 @@ TOML_IMPL_NAMESPACE_START
 						"second 60 (a leap second) is only valid at minute 59 UTC, saw minute "sv,
 						utc_minute,
 						" UTC"sv);
+				const int utc_hour = (((utc_minutes % 1440) + 1440) % 1440) / 60;
+				if (utc_hour != 23)
+					set_error_at_and_return_default(
+						second_pos,
+						"second 60 (a leap second) is only valid at 23:59 UTC, saw hour "sv,
+						utc_hour,
+						" UTC"sv);
 			}
 
 			return { date_part, time_part, offset };
