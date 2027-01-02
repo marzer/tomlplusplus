@@ -134,6 +134,18 @@ TEST_CASE("parsing - dates and times (leap seconds)")
 		FILE_LINE_ARGS,
 		"val = 1990-12-31T23:59:60+05:45"sv,
 		"1:24: Error while parsing date-time: second 60 (a leap second) is only valid at minute 59 UTC, saw minute 14 UTC"sv);
+	parsing_should_fail(
+		FILE_LINE_ARGS,
+		"val = 1990-12-31T00:59:60Z"sv,
+		"1:24: Error while parsing date-time: second 60 (a leap second) is only valid at 23:59 UTC, saw hour 0 UTC"sv);
+	parsing_should_fail(
+		FILE_LINE_ARGS,
+		"val = 1991-01-01T05:59:60+05:00"sv,
+		"1:24: Error while parsing date-time: second 60 (a leap second) is only valid at 23:59 UTC, saw hour 0 UTC"sv);
+	parsing_should_fail(
+		FILE_LINE_ARGS,
+		"val = 1990-12-31T19:59:60-05:00"sv,
+		"1:24: Error while parsing date-time: second 60 (a leap second) is only valid at 23:59 UTC, saw hour 0 UTC"sv);
 }
 
 TEST_CASE("parsing - dates and times (excess precision is truncated)")

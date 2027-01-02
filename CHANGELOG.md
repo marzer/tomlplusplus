@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+**Fixes**
+
+- fixed leap seconds being accepted outside 23:59 UTC
+
 ## v3.5.3
 
 **Fixes**
